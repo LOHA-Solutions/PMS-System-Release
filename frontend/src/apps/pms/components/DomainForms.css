@@ -25,6 +25,9 @@
   flex-wrap: wrap;
   margin-bottom: 16px;
 }
+.pms-domain-page .domain-toolbar.domain-toolbar--actions {
+  justify-content: flex-end;
+}
 .pms-domain-page .domain-panel {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);

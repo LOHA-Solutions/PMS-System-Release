@@ -57,20 +57,8 @@ def window(*, default_month=False):
     today = utcnow().date()
     first = today.replace(day=1)
     next_month = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
-    start = (
-        parse_date(start_value)
-        if start_value is not None
-        else first
-        if default_month
-        else None
-    )
-    end = (
-        parse_date(end_value)
-        if end_value is not None
-        else next_month
-        if default_month
-        else None
-    )
+    start = parse_date(start_value) if start_value is not None else first if default_month else None
+    end = parse_date(end_value) if end_value is not None else next_month if default_month else None
     if start and end and start >= end:
         raise ApiError(422, "invalid_dates", "Ngày kết thúc phải sau ngày bắt đầu.")
     return (

@@ -1,23 +1,10 @@
-import { t as tUi, tr as labelUi, useI18n } from '../../../shared/i18n/useI18n.js'
+import { t as tUi, useI18n } from '../../../shared/i18n/useI18n.js'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, Link, useNavigate } from 'react-router-dom'
 import { Search, LogOut, UserRound, ChevronDown, Sun, Moon, Menu } from 'lucide-react'
 import { usePms } from '../../pms/data/usePms'
 import LanguageSwitcher from '../../../shared/i18n/LanguageSwitcher.jsx'
 import { useDraftNavigation } from '../../../shared/drafts/DraftGuardProvider'
-
-const PAGE_TITLES = {
-  dashboard: ['Tổng quan hệ thống', 'Theo dõi khách sạn và hoạt động quản trị.'],
-  tenants: ['Khách hàng & khách sạn', 'Hồ sơ liên hệ, tài khoản và dịch vụ SaaS.'],
-  channex: ['Channex & Kênh OTA', 'Kết nối khách sạn, quản lý kênh bán và đồng bộ với PMS.'],
-  ota: ['Kênh OTA của khách sạn', 'Cấu hình Channex và liên kết phòng theo từng khách sạn.'],
-  'ota-history': ['Lịch sử đồng bộ OTA', 'Theo dõi yêu cầu Channex của khách sạn đang mở.'],
-  billing: ['Gói cước & hóa đơn', 'Quản lý thuê bao và lịch sử thay đổi gói.'],
-  features: ['Tính năng hệ thống', 'Theo dõi tính năng và quyền sử dụng của khách sạn.'],
-  users: ['Nhân sự nội bộ', 'Tài khoản và vai trò quản trị hệ thống.'],
-  logs: ['Nhật ký hệ thống', 'Tra cứu các thao tác được ghi nhận từ máy chủ.'],
-  profile: ['Hồ sơ cá nhân', 'Thông tin tài khoản quản trị của bạn.'],
-}
 
 export default function ManagerHeader({
   searchQuery,
@@ -38,7 +25,6 @@ export default function ManagerHeader({
   const profileRef = useRef(null)
   const profileButton = useRef(null)
   const route = location.pathname.split('/').at(-1)
-  const [title, subtitle] = PAGE_TITLES[route] || PAGE_TITLES.dashboard
   const searchable = ['tenants', 'features', 'users', 'logs'].includes(route)
   const roleName = currentRole === 'SUPER_ADMIN' ? 'Super Admin' : 'System Manager'
   const initials = (user?.name || user?.email || 'LOHA')
@@ -95,11 +81,6 @@ export default function ManagerHeader({
         >
           <Menu size={20} />
         </button>
-        {/* <div>
-          <span className="manager-header-breadcrumb">{tUi("manager.admin")}</span>
-          <h1>{labelUi(title)}</h1>
-          <p>{labelUi(subtitle)}</p>
-        </div> */}
       </div>
       <div className="manager-header-actions">
         {searchable && (

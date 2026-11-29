@@ -199,13 +199,6 @@ function MatrixEditor({ pms }) {
   }
   return (
     <div className="pms-domain-page pms-rates-page pms-matrix-page">
-      <header className="domain-toolbar rates-page-heading">
-        <div>
-          <span className="rates-kicker">{tUi('nav.rates')}</span>
-          <h1>{tUi('nav.dailyRates')}</h1>
-          <p>{tUi('rates.intro')}</p>
-        </div>
-      </header>
       <RateModeNav
         current="matrix"
         busy={busy || !startValid || !endValid}

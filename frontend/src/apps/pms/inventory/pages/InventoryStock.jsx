@@ -83,13 +83,7 @@ function StockWorkspace({ pms }) {
     panelId = (id) => `${ids}-panel-${id}`
   return (
     <div className="pms-domain-page pms-inventory">
-      <header className="domain-toolbar">
-        <div>
-          <h1>{labelUi('Tồn kho & Nhập xuất tồn')}</h1>
-          <p>
-            {labelUi('Theo dõi số lượng đầu kỳ, tăng giảm trong kỳ và tồn hiện tại của từng kho.')}
-          </p>
-        </div>
+      <header className="domain-toolbar domain-toolbar--actions">
         <div className="inventory-toolbar-actions">
           <button
             type="button"

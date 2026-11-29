@@ -209,21 +209,6 @@ function BasicReports() {
 
   return (
     <div className="pms-original pms-reports">
-      <header className="pms-reports-header">
-        <div>
-          <h1>{occupancy ? tUi('nav.occupancy') : labelUi('Báo cáo doanh thu phòng')}</h1>
-          <p>{labelUi('Theo dõi doanh thu và công suất phòng theo khoảng thời gian.')}</p>
-        </div>
-        <span className="pms-reports-demo" role="status">
-          <Info size={14} aria-hidden="true" />{' '}
-          {loading
-            ? tUi('common.loading')
-            : data
-              ? labelUi('Dữ liệu máy chủ')
-              : labelUi('Chưa tải dữ liệu')}
-        </span>
-      </header>
-
       <nav className="pms-reports-tabs" aria-label={labelUi('Loại báo cáo')}>
         <Link
           to={target('/id/reports/revenue')}

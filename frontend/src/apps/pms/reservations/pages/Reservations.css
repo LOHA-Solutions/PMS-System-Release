@@ -4,30 +4,14 @@
   background: var(--bg-main, #f3f7fa);
   min-width: 0;
 }
-.loha-reservations-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.loha-reservations-eyebrow {
-  color: var(--accent-primary, #086ab4);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-}
-.loha-reservations h1 {
-  font-size: 28px;
-  letter-spacing: -0.04em;
-  line-height: 1.25;
-  margin: 8px 0;
-}
-.loha-reservations-heading p {
-  color: var(--text-secondary, #5a7084);
-  font-size: 14px;
-  margin: 0;
-  line-height: 1.6;
+.loha-reservations-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .loha-reservations button {
   font-family: inherit;
@@ -45,6 +29,11 @@
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+.loha-reservations-actions {
+  justify-content: flex-end;
+  margin-inline-start: auto;
+  max-width: 100%;
 }
 .loha-reservations-actions button,
 .loha-reservations-filters button,
@@ -67,46 +56,21 @@
   border-color: var(--accent-primary, #086ab4);
   color: #fff;
 }
-.loha-reservations-status-strip {
-  display: flex;
-  gap: 0;
-  overflow-x: auto;
-  border: 1px solid var(--border-color, #dce5ee);
-  border-radius: 12px;
-  background: var(--bg-card, #fff);
-  padding: 6px;
-  margin-bottom: 16px;
-}
-.loha-reservations-status-strip button {
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text-secondary, #5a7084);
-  min-height: 44px;
-  padding: 10px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex: 1;
-  gap: 16px;
-  white-space: nowrap;
-  font-size: 13px;
-}
-.loha-reservations-status-strip strong {
-  font-size: 16px;
-  color: var(--text-primary, #122b44);
-}
-.loha-reservations-status-strip .is-selected {
-  background: #eef5fb;
-  color: var(--accent-primary, #086ab4);
-  font-weight: 600;
-}
 .loha-reservations-tasks {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
   margin-bottom: 12px;
+  min-width: 0;
+}
+.loha-reservations-task-toolbar {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
   min-width: 0;
 }
 .loha-reservations-task-presets {
@@ -134,6 +98,22 @@
   background: var(--accent-primary, #086ab4);
   border-color: var(--accent-primary, #086ab4);
   color: #fff;
+}
+.loha-reservations-task-presets button {
+  gap: 8px;
+}
+.loha-reservations-task-count {
+  min-width: 22px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--bg-glass-hover, #eaf1f7);
+  color: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+.loha-reservations-task-presets .is-selected .loha-reservations-task-count {
+  background: rgb(255 255 255 / 20%);
 }
 .loha-reservations-task-date {
   display: flex;
@@ -430,10 +410,6 @@
   cursor: not-allowed;
 }
 @media (max-width: 900px) {
-  .loha-reservations-heading {
-    align-items: flex-start;
-    flex-direction: column;
-  }
   .loha-reservations-toolbar {
     align-items: stretch;
   }
@@ -445,17 +421,7 @@
   .loha-reservations {
     padding: 12px;
   }
-  .loha-reservations h1 {
-    font-size: 25px;
-  }
-  .loha-reservations-heading {
-    gap: 12px;
-  }
-  .loha-reservations-actions {
-    width: 100%;
-  }
   .loha-reservations-actions button {
-    flex: 1;
     padding: 8px 10px;
   }
   .loha-reservations-toolbar {
@@ -484,10 +450,6 @@
   }
   .loha-reservations-pagination {
     padding: 12px;
-  }
-  .loha-reservations-status-strip button {
-    padding: 10px 12px;
-    gap: 12px;
   }
 }
 @media (pointer: coarse), (max-width: 900px) {

@@ -212,10 +212,6 @@ function HotelsWorkspace() {
   return (
     <div className="manager-page manager-customers">
       <div className="manager-page-heading">
-        {/* <div>
-        <span className="manager-eyebrow">{labelUi("Khách hàng SaaS")}</span>
-        <h2>{tUi('manager.customers.tabs.hotels')}</h2><p>{labelUi("Hồ sơ liên hệ, tài khoản và dịch vụ đang sử dụng.")}</p>
-      </div> */}
         <button
           type="button"
           className="manager-button manager-button-primary"

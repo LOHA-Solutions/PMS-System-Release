@@ -28,8 +28,7 @@ def pricing_rules_value(value):
 
     def decimal_text(raw, *, percent=False):
         pattern = (
-            r"[+-]?[0-9]{1,4}(?:\.[0-9]{1,4})?"
-            if percent else r"[0-9]{1,15}(?:\.[0-9]{1,4})?"
+            r"[+-]?[0-9]{1,4}(?:\.[0-9]{1,4})?" if percent else r"[0-9]{1,15}(?:\.[0-9]{1,4})?"
         )
         if isinstance(raw, bool) or not isinstance(raw, (str, int, float)):
             raise ApiError(422, "invalid_pricing_rules", "Giá và tỷ lệ phải là số hợp lệ.")

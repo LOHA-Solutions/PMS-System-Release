@@ -31,14 +31,7 @@ export default function Login() {
       const account = await login(email, password, remember)
       setPassword('')
       const requested = params.get('next')
-      const role = account.memberships?.find((m) => m.active !== false)?.role
-      const home = systemUser(account)
-        ? '/manager/dashboard'
-        : role === 'HOUSEKEEPING'
-          ? '/id/housekeeping/status'
-          : role === 'ACCOUNTANT'
-            ? '/id/cashflow'
-            : '/id/dashboard'
+      const home = systemUser(account) ? '/manager/dashboard' : '/id'
       const safe =
         requested && /^\/(id|manager)(\/|$)/.test(requested) && !requested.startsWith('/id/login')
       navigate(safe ? requested : home, { replace: true })

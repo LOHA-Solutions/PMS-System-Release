@@ -31,6 +31,8 @@ import LegacyOverlay from './LegacyOverlay'
 import { notificationTarget } from './notificationTargets.js'
 import './NotificationBell.css'
 
+const badgeRefreshInterval = 60_000
+
 const targetLabels = { reservation: 'Mở đặt phòng', room: 'Mở trạng thái buồng phòng' }
 const targetReasons = {
   unsupported: 'Chưa có liên kết trực tiếp cho loại hồ sơ này.',
@@ -112,6 +114,7 @@ function NotificationLoading() {
 export default function NotificationBell() {
   const pms = usePms()
   const routed = useInRouterContext()
+  if (!pms.tenantId || !pms.access('notifications.view', undefined, false).allowed) return null
   return (
     <Inbox
       key={`${pms.tenantId}:${pms.user?.id}:${pms.authGeneration}`}
@@ -140,6 +143,7 @@ function Inbox({ pms, routed }) {
   const generation = useRef(0),
     active = useRef(true),
     inFlight = useRef(false)
+  const badgeCheckedAt = useRef(null)
   const bridge = useRef(null),
     requestedTarget = useRef(null)
   const registerNavigate = useCallback((value) => {
@@ -179,6 +183,56 @@ function Inbox({ pms, routed }) {
     }
   }, [])
   useEffect(() => {
+    if (open) return
+    const controller = new AbortController()
+    const { signal } = controller
+    let timer
+    let reading = false
+
+    function canRefresh() {
+      return !signal.aborted && !reading && document.visibilityState !== 'hidden'
+    }
+
+    function schedule() {
+      window.clearTimeout(timer)
+      if (!canRefresh()) return
+      const remaining =
+        badgeCheckedAt.current === null
+          ? 0
+          : badgeRefreshInterval - (Date.now() - badgeCheckedAt.current)
+      if (remaining > 0) timer = window.setTimeout(refresh, remaining)
+      // Start after the parent provider has synchronized its tenant scope.
+      else queueMicrotask(refresh)
+    }
+
+    async function refresh() {
+      if (!canRefresh()) return
+      reading = true
+      badgeCheckedAt.current = Date.now()
+      try {
+        const data = await requestTenant('/notifications?limit=1&unread=true', {
+          quiet: true,
+          signal,
+        })
+        if (!signal.aborted) setUnreadCount(data.unreadCount)
+      } catch {
+        // Keep this hotel's last count. The inbox exposes errors when opened.
+      } finally {
+        reading = false
+        schedule()
+      }
+    }
+
+    schedule()
+    document.addEventListener('visibilitychange', schedule)
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', schedule)
+    }
+  }, [open, requestTenant])
+  useEffect(() => {
+    if (!open) return
     const version = ++generation.current
     let current = true
     requestTenant(
@@ -189,6 +243,7 @@ function Inbox({ pms, routed }) {
         if (current) {
           setItems(data.items)
           setUnreadCount(data.unreadCount)
+          badgeCheckedAt.current = Date.now()
           setNextBefore(data.nextBefore)
           setError('')
         }
@@ -207,7 +262,7 @@ function Inbox({ pms, routed }) {
     return () => {
       current = false
     }
-  }, [requestTenant, unreadOnly, revision])
+  }, [open, requestTenant, unreadOnly, revision])
 
   async function act(callback, action = 'update') {
     if (inFlight.current) return

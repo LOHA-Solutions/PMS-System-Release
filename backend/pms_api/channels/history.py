@@ -156,9 +156,7 @@ class JobsView(CommonMethodView):
         if start:
             conditions.append(ChannelJob.created_at >= date_boundary(start, zone))
         if end:
-            conditions.append(
-                ChannelJob.created_at < date_boundary(end + timedelta(days=1), zone)
-            )
+            conditions.append(ChannelJob.created_at < date_boundary(end + timedelta(days=1), zone))
         total = db.session.scalar(select(func.count()).select_from(ChannelJob).where(*conditions))
         if state["after"] is not None:
             timestamp, job_id = state["after"]

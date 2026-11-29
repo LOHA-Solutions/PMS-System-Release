@@ -16,6 +16,8 @@ import LegacyI18nBridge from '../shared/i18n/LegacyI18nBridge'
 import { DraftGuardProvider, DraftRouteGuard } from '../shared/drafts/DraftGuardProvider'
 import { clientOtaSettingsPath } from '../apps/pms/channel-manager/clientChannelOperations'
 import { PmsProvider } from '../apps/pms/data/PmsProvider'
+import { usePms } from '../apps/pms/data/usePms'
+import { homePath } from '../apps/pms/data/roleProfiles'
 import { lazyRoute } from '../shared/lib/lazyRoute.js'
 import LohaLoading from '../shared/components/LohaLoading'
 import { t, useI18n } from '../shared/i18n/useI18n.js'
@@ -93,6 +95,11 @@ const AdminProfile = lazyRoute(() => import('../apps/manager/profile/pages/Admin
  * - Nhánh `/` dành cho Marketing Site.
  * - Nhánh `/id/` mô phỏng Subdomain cho App (id.domain).
  */
+function RoleHomeRedirect() {
+  const { role } = usePms()
+  return <Navigate to={homePath(role)} replace />
+}
+
 function OtaSettingsRedirect({ history = false }) {
   const { search } = useLocation()
   return <Navigate to={clientOtaSettingsPath(search, history ? 'history' : 'channels')} replace />
@@ -211,7 +218,7 @@ export const appRoutes = createRoutesFromElements(
           )}
 
           {/* Tự động chuyển hướng (Redirect) nếu user truy cập thẳng `/id` */}
-          <Route index element={<Navigate to="/id/dashboard" replace />} />
+          <Route index element={<RoleHomeRedirect />} />
         </Route>
       </Route>
       <Route path="*" element={<LohaErrorPage status={404} />} />

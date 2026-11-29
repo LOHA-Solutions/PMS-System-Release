@@ -431,18 +431,6 @@ function BillingWorkspace() {
   )
   return (
     <div className="manager-page manager-billing" style={{ fontFamily: t.fontFamily }}>
-      <header className="manager-page-heading">
-        <div>
-          <span className="manager-eyebrow">{labelUi('Dịch vụ & thanh toán')}</span>
-          <h1>{labelUi('Gói cước & thanh toán')}</h1>
-          <p>{labelUi('Quản lý hóa đơn dịch vụ, thu tiền và thuê bao của từng khách sạn.')}</p>
-        </div>
-        <span className="manager-billing-page-badge">
-          {loading || loadError
-            ? tUi('header.plan')
-            : `${plans.filter((plan) => !plan.deleted).length} gói dịch vụ`}
-        </span>
-      </header>
       {!editingPlan && !editingTenant && !deletingPlan && !pricingEditor && notice}
       {!editingPlan &&
         !editingTenant &&

@@ -2,7 +2,6 @@ import { isHotelCurrency } from '../../../../shared/lib/currencies.js'
 import { parseIsoDate } from '../../../../shared/lib/date.js'
 import { today } from '../../data/model.js'
 
-export const isCashflowPath = (path) => /^\/id\/cashflow(?:\/(?:cash|bank))?\/?$/.test(path)
 const fields = {
   startDate: 'cf_start',
   endDate: 'cf_end',

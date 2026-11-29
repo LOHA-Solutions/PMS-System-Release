@@ -39,6 +39,7 @@ export default function BookingTabs({
   onPendingChange,
   isParentPending,
   onCheckout,
+  collectBeforeCheckout = false,
 }) {
   useI18n()
   const money = (value) => formatMoney(value, booking.currency)
@@ -335,6 +336,46 @@ export default function BookingTabs({
       </table>
     </div>
   )
+  const collectFirst = collectBeforeCheckout && Number(booking.balance) > 0
+  const paymentForm = tab === 'thanhtoán' && (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        submitPayment()
+      }}
+      className="booking-detail-form"
+    >
+      <fieldset
+        disabled={
+          busy ||
+          isParentPending?.() ||
+          !canWrite ||
+          Number(booking.balance) <= 0 ||
+          booking.status === 'CHECKED_OUT' ||
+          booking.status === 'CANCELLED'
+        }
+        style={{ border: 0, padding: 0, display: 'contents' }}
+      >
+        {field('amount', 'Số tiền thanh toán', 'number')}
+        <button
+          type="button"
+          className="booking-detail-button booking-detail-fill-balance"
+          title={'Điền số dư hiện tại: ' + money(booking.balance)}
+          disabled={!payable}
+          onClick={fillBalance}
+        >
+          Thu đủ còn lại
+        </button>
+        {select('methodId', 'Phương thức thanh toán', paymentMethodsForBooking, paymentMethodId)}
+        {select('fundId', 'Quỹ nhận tiền', bookingFunds, paymentFundId)}
+        {field('note', 'Ghi chú thanh toán', 'text', false)}
+        <button className="booking-detail-button booking-detail-button--primary" type="submit">
+          {labelUi('Ghi nhận thanh toán')}
+        </button>
+      </fieldset>
+    </form>
+  )
+
   return (
     <section ref={section} className="booking-detail-section">
       {error && (
@@ -510,6 +551,7 @@ export default function BookingTabs({
             {labelUi('Đã thanh toán:')} <strong>{money(booking.paid)}</strong> {labelUi('· Số dư:')}{' '}
             <strong>{money(booking.balance)}</strong>
           </p>
+          {collectFirst && paymentForm}
           {booking.status === 'IN_HOUSE' &&
             access('reservations.checkout', 'RESERVATION_VIEW').allowed &&
             onCheckout && (
@@ -553,50 +595,7 @@ export default function BookingTabs({
               Chưa có giao dịch thanh toán hoặc hoàn tiền.
             </p>
           )}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              submitPayment()
-            }}
-            className="booking-detail-form"
-          >
-            <fieldset
-              disabled={
-                busy ||
-                isParentPending?.() ||
-                !canWrite ||
-                Number(booking.balance) <= 0 ||
-                booking.status === 'CHECKED_OUT' ||
-                booking.status === 'CANCELLED'
-              }
-              style={{ border: 0, padding: 0, display: 'contents' }}
-            >
-              {field('amount', 'Số tiền thanh toán', 'number')}
-              <button
-                type="button"
-                className="booking-detail-button booking-detail-fill-balance"
-                title={'Điền số dư hiện tại: ' + money(booking.balance)}
-                disabled={!payable}
-                onClick={fillBalance}
-              >
-                Thu đủ còn lại
-              </button>
-              {select(
-                'methodId',
-                'Phương thức thanh toán',
-                paymentMethodsForBooking,
-                paymentMethodId,
-              )}
-              {select('fundId', 'Quỹ nhận tiền', bookingFunds, paymentFundId)}
-              {field('note', 'Ghi chú thanh toán', 'text', false)}
-              <button
-                className="booking-detail-button booking-detail-button--primary"
-                type="submit"
-              >
-                {labelUi('Ghi nhận thanh toán')}
-              </button>
-            </fieldset>
-          </form>
+          {!collectFirst && paymentForm}
           {refundable.length ? (
             <form
               onSubmit={(e) => {

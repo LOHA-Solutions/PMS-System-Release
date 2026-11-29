@@ -48,7 +48,8 @@ export function routePolicy(path) {
   }
   const [pathname, query = ''] = path.split('?')
   const p = pathname.replace(/^\/id\/?/, '')
-  if (/^profile/.test(p)) return { action: 'profile.view' }
+  // The PMS entry route chooses a home only after the active hotel has loaded.
+  if (/^\/id\/?$/.test(pathname) || /^profile/.test(p)) return { action: 'profile.view' }
   if (/^settings\/?$/.test(p) && new URLSearchParams(query).get('section') === 'channels')
     return { action: 'channels.view', feature: 'OTA_SYNC' }
   if (/^settings/.test(p)) return { action: 'settings.write' }

@@ -138,20 +138,6 @@ export default function BusinessReports({ report }) {
 
   return (
     <div className="pms-original pms-reports">
-      <header className="pms-reports-header">
-        <div>
-          <h1>{config.title}</h1>
-          <p>{labelUi('Phân tích dữ liệu của khách sạn theo khoảng thời gian.')}</p>
-        </div>
-        <span className="pms-reports-demo" role="status">
-          <Info size={14} aria-hidden="true" />
-          {loading
-            ? tUi('common.loading')
-            : data
-              ? labelUi('Dữ liệu máy chủ')
-              : labelUi('Chưa tải dữ liệu')}
-        </span>
-      </header>
       <nav className="pms-reports-tabs" aria-label={labelUi('Loại báo cáo')}>
         <AccessLink
           to={target('/id/reports/revenue')}

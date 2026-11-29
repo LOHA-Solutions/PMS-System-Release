@@ -55,13 +55,6 @@ export default function Rates() {
     )
   return (
     <div className="pms-domain-page pms-rates-page">
-      <header className="domain-toolbar rates-page-heading">
-        <div>
-          <span className="rates-kicker">{tUi('nav.rates')}</span>
-          <h1>{tUi('nav.basicRates')}</h1>
-          <p>{labelUi('Quản lý giá niêm yết mỗi đêm theo loại phòng.')}</p>
-        </div>
-      </header>
       <RateModeNav current="base" busy={Boolean(busy)} />
       {typeIssue && (
         <p role="alert" className="domain-error">

@@ -48,12 +48,7 @@ export default function RatesARI() {
   }
   return (
     <div className="pms-domain-page pms-rates-page">
-      <header className="domain-toolbar rates-page-heading">
-        <div>
-          <span className="rates-kicker">{tUi('nav.rates')}</span>
-          <h1>{tUi('nav.calendarRates')}</h1>
-          <p>{labelUi('Kiểm soát giá từng đêm và trạng thái bán của khách sạn.')}</p>
-        </div>
+      <header className="domain-toolbar domain-toolbar--actions rates-page-heading">
         <Link className="rates-link-button" to="/id/ari">
           <CalendarDays size={16} aria-hidden="true" /> {labelUi('Mở lịch đặt phòng')}
         </Link>

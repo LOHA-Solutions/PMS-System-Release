@@ -19,7 +19,6 @@ function ProfileWorkspace() {
   useI18n()
   const {
     user,
-    tenant,
     access,
     logout,
     changePassword,
@@ -126,12 +125,6 @@ function ProfileWorkspace() {
 
   return (
     <div className="pms-original pms-profile">
-      <header className="pms-profile-heading">
-        <h1>{tUi('nav.profile')}</h1>
-        <p>
-          {tenant?.name} · {user?.name}
-        </p>
-      </header>
       <section className="pms-profile-panel">
         <nav className="pms-profile-tabs" aria-label={tUi('nav.profile')}>
           <button

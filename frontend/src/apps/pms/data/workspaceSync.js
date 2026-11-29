@@ -1,13 +1,3 @@
-export function workspaceAge(stamp, now) {
-  const time = typeof stamp === 'string' ? Date.parse(stamp) : NaN
-  if (!Number.isFinite(time) || !Number.isFinite(now)) return { state: 'unknown' }
-  if (time > now) return { state: 'future' }
-  const minutes = Math.floor((now - time) / 60000)
-  if (minutes < 60) return { state: 'ago', value: -minutes, unit: 'minute' }
-  if (minutes < 1440) return { state: 'ago', value: -Math.floor(minutes / 60), unit: 'hour' }
-  return { state: 'ago', value: -Math.floor(minutes / 1440), unit: 'day' }
-}
-
 // Track drafts for explicit refreshes without scheduling background requests.
 export function watchWorkspace(refresh, { doc = document, isBlocked = () => false } = {}) {
   let alive = true,

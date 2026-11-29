@@ -34,14 +34,6 @@ export default function ManagerIntegrationHome() {
     <div className="manager-channex manager-ota">
       <section className="manager-panel channex-hotel-picker">
         <div className="channex-section-heading">
-          <div>
-            <h2>{tUi('nav.channels')}</h2>
-            <p>
-              {labelUi(
-                'Chọn khách sạn PMS để kết nối Channex, ghép phòng, quản lý kênh bán và theo dõi đồng bộ tại cùng một nơi.',
-              )}
-            </p>
-          </div>
           <button
             type="button"
             className="manager-button"

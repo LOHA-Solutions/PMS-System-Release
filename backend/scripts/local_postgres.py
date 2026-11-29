@@ -3,14 +3,12 @@
 import argparse
 import json
 import os
-import re
 import secrets
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
-from io import StringIO
 from pathlib import Path
 from urllib.parse import quote
 
@@ -245,75 +243,18 @@ def write_env(stored):
     def url(role):
         return f"postgresql+psycopg://{role}:{quote(stored[role], safe='')}@127.0.0.1:{stored['port']}/{DATABASE}"
 
-    env_file = BACKEND / ".env"
     try:
-        with env_file.open("x", encoding="utf-8") as handle:
+        with (BACKEND / ".env").open("x", encoding="utf-8") as handle:
             handle.write(
-                "APP_ENV=development\nPORT=5000\n"
-                "CORS_ORIGINS=http://127.0.0.1:5173,http://localhost:5173,"
-                "http://127.0.0.1:5174,http://localhost:5174\n"
+                "APP_ENV=development\nPORT=5000\nCORS_ORIGINS=http://127.0.0.1:5173,http://localhost:5173\n"
             )
             handle.write(
                 f"DATABASE_URL={url('pms_app')}\nDATABASE_MIGRATION_URL={url('pms_migrator')}\n"
             )
-        env_file.chmod(0o600)
+        (BACKEND / ".env").chmod(0o600)
         print("Created backend/.env with local database URLs (credentials are hidden).")
     except FileExistsError:
-        from dotenv.parser import parse_stream
-
-        with env_file.open(encoding="utf-8", newline="") as handle:
-            content = handle.read()
-        bindings = list(parse_stream(StringIO(content)))
-        database_keys = {"DATABASE_URL": "pms_app", "DATABASE_MIGRATION_URL": "pms_migrator"}
-        if any(
-            binding.error
-            or binding.key == "APP_ENV"
-            and binding.value != "development"
-            or binding.key in database_keys
-            and binding.value not in (None, "")
-            for binding in bindings
-        ):
-            print("Existing backend/.env was preserved; ensure it points to this local cluster.")
-            return
-
-        parts = []
-        populated = set()
-        for binding in bindings:
-            original = binding.original.string
-            if binding.key in database_keys:
-                # Only replace empty assignments; retain comments and original line endings.
-                pattern = (
-                    rf"(\s*(?:export[ \t]+)?(?:{binding.key}|'{binding.key}')[ \t]*)"
-                    r"(?:=[ \t]*(?:''|\"\")?)?([ \t]*(?:#[^\r\n]*)?(?:\r?\n)?)"
-                )
-                match = re.fullmatch(pattern, original)
-                if not match:
-                    print("Existing backend/.env was preserved; fill its database URLs privately.")
-                    return
-                suffix = match[2]
-                if suffix.startswith("#"):
-                    suffix = " " + suffix
-                original = f"{match[1]}={url(database_keys[binding.key])}{suffix}"
-                populated.add(binding.key)
-            parts.append(original)
-
-        updated = "".join(parts)
-        newline = "\r\n" if "\r\n" in content else "\n"
-        for key, role in database_keys.items():
-            if key not in populated:
-                if updated and not updated.endswith(("\n", "\r")):
-                    updated += newline
-                updated += f"{key}={url(role)}{newline}"
-
-        descriptor, filename = tempfile.mkstemp(prefix=".env.", dir=BACKEND)
-        try:
-            with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as handle:
-                handle.write(updated)
-            Path(filename).chmod(env_file.stat().st_mode)
-            os.replace(filename, env_file)
-        finally:
-            Path(filename).unlink(missing_ok=True)
-        print("Filled empty local database URLs in backend/.env (credentials are hidden).")
+        print("Existing backend/.env was preserved; ensure it points to this local cluster.")
 
 
 def main(argv=None):

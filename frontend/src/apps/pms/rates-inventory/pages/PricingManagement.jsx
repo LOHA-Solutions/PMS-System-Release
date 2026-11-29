@@ -12,11 +12,6 @@ import '../RatesInventory.css'
 
 const titles = { rules: 'Giá nâng cao', vouchers: 'Vouchers', promotions: 'Khuyến mãi' }
 const labels = { rules: 'quy tắc', vouchers: 'voucher', promotions: 'khuyến mãi' }
-const descriptions = {
-  rules: 'Điều chỉnh giá theo ngày trong tuần hoặc số đêm lưu trú.',
-  vouchers: 'Quản lý mã giảm giá và điều kiện sử dụng cho đặt phòng mới.',
-  promotions: 'Thiết lập ưu đãi đặt sớm, đặt sát ngày hoặc theo số đêm.',
-}
 const kinds = {
   weekend: 'Theo ngày trong tuần',
   los: 'Theo số đêm',
@@ -226,12 +221,7 @@ function PricingEditor({ catalog }) {
   )
   return (
     <div className="pms-domain-page pms-rates-page">
-      <header className="domain-toolbar rates-page-heading">
-        <div>
-          <span className="rates-kicker">{labelUi('Giá &amp; Phòng trống')}</span>
-          <h1>{titles[catalog]}</h1>
-          <p>{descriptions[catalog]}</p>
-        </div>
+      <header className="domain-toolbar domain-toolbar--actions rates-page-heading">
         <div className="rates-toolbar-actions">
           <button
             type="button"

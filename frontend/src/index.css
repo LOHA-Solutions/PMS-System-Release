@@ -57,6 +57,16 @@
   padding: 0;
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 body {
   font-family: var(--font-sans);
   line-height: 1.5;
@@ -668,8 +678,7 @@ textarea {
   .pms-legacy-overlay div[style*='grid-template-columns'] {
     grid-template-columns: minmax(0, 1fr) !important;
   }
-  .pms-legacy-overlay
-    div[style*='display: flex'][style*='justify-content: space-between'] {
+  .pms-legacy-overlay div[style*='display: flex'][style*='justify-content: space-between'] {
     flex-wrap: wrap;
     gap: 12px;
   }

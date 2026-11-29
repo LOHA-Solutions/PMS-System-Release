@@ -78,9 +78,7 @@ def upgrade():
     for table in PMS_TABLES:
         scope = pms_scope(table)
         op.execute(f'DROP POLICY tenant_scope ON "{table}"')
-        op.execute(
-            f'CREATE POLICY tenant_scope ON "{table}" USING ({scope}) WITH CHECK ({scope})'
-        )
+        op.execute(f'CREATE POLICY tenant_scope ON "{table}" USING ({scope}) WITH CHECK ({scope})')
 
     # Membership reads support identity and SaaS contact metadata. Only an actual
     # hotel owner with an ordinary account can delegate/revoke PMS access. A

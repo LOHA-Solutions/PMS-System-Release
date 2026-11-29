@@ -4,22 +4,19 @@ import { useLocation } from 'react-router-dom'
 import { AccessLink as Link } from '../../../shared/components/AccessControl'
 import LohaBrand from '../../../shared/components/LohaBrand'
 import { usePms } from '../data/usePms'
+import { hiddenByRole, navForRole } from '../data/roleProfiles'
 import { isReportPath, readReportPeriod } from '../reports/pages/reportPeriod.js'
-import {
-  cashflowInvalid,
-  cashflowTarget,
-  isCashflowPath,
-} from '../finance/pages/cashflowFilters.js'
 import {
   LayoutDashboard,
   CalendarCheck,
   BedDouble,
   Tags,
-  Database,
   Settings,
   ChevronDown,
   ChevronRight,
   ClipboardList,
+  ListChecks,
+  Wallet,
   Store,
   Sparkles,
   Box,
@@ -28,21 +25,16 @@ import {
   PanelLeftOpen,
   X,
 } from 'lucide-react'
+const reconciliationNav = {
+  labelKey: 'reconciliation.title',
+  path: '/id/reports/reconciliation',
+}
 const navItems = [
   { icon: LayoutDashboard, label: 'Tổng quan', path: '/id/dashboard' },
   { icon: CalendarCheck, label: 'Lịch đặt phòng', path: '/id/ari' },
   { icon: BedDouble, label: 'Sơ đồ phòng', path: '/id/room-diagram' },
   { icon: ClipboardList, label: 'Đặt phòng', path: '/id/reservations' },
   { icon: Store, label: 'Dịch vụ & POS', path: '/id/sales' },
-  {
-    icon: Database,
-    label: 'Tài chính & thu chi',
-    path: '/id/cashflow',
-    subItems: [
-      { label: 'Quỹ tiền mặt', path: '/id/cashflow/cash' },
-      { label: 'Quỹ tiền gửi', path: '/id/cashflow/bank' },
-    ],
-  },
   {
     icon: Tags,
     label: 'Giá & Phòng trống',
@@ -86,13 +78,18 @@ const navItems = [
       { label: 'Báo cáo doanh thu', path: '/id/reports/revenue' },
       { label: 'Hiệu suất phòng', path: '/id/reports/occupancy' },
       { label: 'Báo cáo chuyên sâu', path: '/id/reports/source' },
-      {
-        label: 'Đối soát ngày',
-        labelKey: 'reconciliation.title',
-        path: '/id/reports/reconciliation',
-      },
+      reconciliationNav,
     ],
   },
+]
+const accountantNavItems = [
+  { icon: Wallet, labelKey: 'roleDashboard.cashflow', path: '/id/cashflow' },
+  { icon: ListChecks, ...reconciliationNav },
+  ...navItems.map((item) =>
+    item.path === '/id/reports'
+      ? { ...item, subItems: item.subItems.filter((sub) => sub !== reconciliationNav) }
+      : item,
+  ),
 ]
 
 export default function Sidebar({ isCollapsed = false, setIsCollapsed, onClose }) {
@@ -100,8 +97,11 @@ export default function Sidebar({ isCollapsed = false, setIsCollapsed, onClose }
   const { pathname, search } = useLocation()
   const [expandedMenus, setExpandedMenus] = useState({})
   const pms = usePms()
-  const { routeAccess, settingsPath } = pms
+  const { routeAccess, settingsPath, role } = pms
+  const items = navForRole(role === 'ACCOUNTANT' ? accountantNavItems : navItems, role, routeAccess)
+  const showSettings = !hiddenByRole(routeAccess(settingsPath))
   const isActive = (path) => pathname === path || pathname.startsWith(path + '/')
+  const accountantReconciliation = role === 'ACCOUNTANT' && isActive(reconciliationNav.path)
   const collapsed = isCollapsed && !onClose
   function destination(path) {
     if (isReportPath(pathname) && isReportPath(path)) {
@@ -113,11 +113,6 @@ export default function Sidebar({ isCollapsed = false, setIsCollapsed, onClose }
       if (!period.valid) params.set('period_invalid', '1')
       return { to: path + '?' + params, disabled: !period.valid }
     }
-    if (isCashflowPath(pathname) && isCashflowPath(path))
-      return {
-        to: cashflowTarget(path, search, pms),
-        disabled: cashflowInvalid(search, pms, pathname.endsWith('/bank') ? 'bank' : 'cash'),
-      }
     return { to: path, disabled: false }
   }
   function follow(event, disabled) {
@@ -153,31 +148,34 @@ export default function Sidebar({ isCollapsed = false, setIsCollapsed, onClose }
       </div>
       <nav className="pms-sidebar-nav" aria-label={tUi('nav.pmsOperations')}>
         {!collapsed && <p className="pms-nav-caption">{tUi('nav.hotelOperations')}</p>}
-        {navItems.map((item) => {
-          const active = isActive(item.path) || item.subItems?.some((sub) => pathname === sub.path)
+        {items.map((item) => {
+          const active =
+            (item.path !== '/id/reports' || !accountantReconciliation) &&
+            (isActive(item.path) || item.subItems?.some((sub) => pathname === sub.path))
           const expanded = expandedMenus[item.path] ?? active
           const hasAccess =
             routeAccess(item.path).allowed ||
             item.subItems?.some((sub) => routeAccess(sub.path).allowed)
           const Icon = item.icon
+          const label = item.labelKey ? tUi(item.labelKey) : labelUi(item.label)
           return (
             <div key={item.path} className="pms-nav-group">
               {item.subItems ? (
                 <button
                   type="button"
                   className={`pms-nav-link${active ? ' is-active' : ''}`}
-                  aria-label={labelUi(item.label)}
+                  aria-label={label}
                   aria-expanded={!collapsed && expanded}
                   aria-controls={
                     !collapsed && expanded
                       ? `pms-submenu-${onClose ? 'mobile-' : ''}${item.path.split('/').at(-1)}`
                       : undefined
                   }
-                  title={collapsed ? labelUi(item.label) : undefined}
+                  title={collapsed ? label : undefined}
                   onClick={() => toggleSubmenu(item)}
                 >
                   <Icon size={19} aria-hidden="true" />
-                  <span>{labelUi(item.label)}</span>
+                  <span>{label}</span>
                   {!collapsed &&
                     (expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />)}
                   {!hasAccess && (
@@ -191,12 +189,12 @@ export default function Sidebar({ isCollapsed = false, setIsCollapsed, onClose }
                   to={item.path}
                   className={`pms-nav-link${active ? ' is-active' : ''}`}
                   aria-current={active ? 'page' : undefined}
-                  aria-label={labelUi(item.label)}
-                  title={collapsed ? labelUi(item.label) : undefined}
+                  aria-label={label}
+                  title={collapsed ? label : undefined}
                   onClick={onClose}
                 >
                   <Icon size={19} aria-hidden="true" />
-                  <span>{labelUi(item.label)}</span>
+                  <span>{label}</span>
                 </Link>
               )}
               {item.subItems && expanded && !collapsed && (
@@ -231,16 +229,18 @@ export default function Sidebar({ isCollapsed = false, setIsCollapsed, onClose }
         })}
       </nav>
       <div className="pms-sidebar-footer">
-        <Link
-          to={settingsPath}
-          className={`pms-nav-link${isActive('/id/settings') ? ' is-active' : ''}`}
-          aria-label={tUi('nav.settings')}
-          title={collapsed ? tUi('nav.settings') : undefined}
-          onClick={onClose}
-        >
-          <Settings size={19} />
-          <span>{tUi('nav.settings')}</span>
-        </Link>
+        {showSettings && (
+          <Link
+            to={settingsPath}
+            className={`pms-nav-link${isActive('/id/settings') ? ' is-active' : ''}`}
+            aria-label={tUi('nav.settings')}
+            title={collapsed ? tUi('nav.settings') : undefined}
+            onClick={onClose}
+          >
+            <Settings size={19} />
+            <span>{tUi('nav.settings')}</span>
+          </Link>
+        )}
         {!onClose && (
           <button
             type="button"
