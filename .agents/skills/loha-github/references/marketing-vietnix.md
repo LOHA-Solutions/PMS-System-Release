@@ -104,6 +104,19 @@ ref mới nhất để run cũ không ghi đè bản mới.
 
 ## Git Version Control của Vietnix
 
+Repo có [.cpanel.yml](../../../../.cpanel.yml) gọi recipe build/deploy landingpage.
+Đọc [runbook Vietnix](../../../../docs/runbooks/vietnix-landingpage.md) khi cấu hình
+hosting hoặc gặp “The system cannot deploy”. File recipe phải đã commit ở gốc
+checkout `main` của hosting và tree trên hosting phải sạch, không chỉ tree local.
+Cấu hình đích/runtime nằm ngoài checkout; không sửa file tracked trên hosting
+để điền Document Root. Không tự reset/clean hoặc bỏ thay đổi chưa commit.
+
+Khi được yêu cầu file Markdown hướng dẫn deploy thủ công, dùng runbook này:
+cách A build local và upload qua File Manager, cách B Git Version Control với
+runtime hosting phù hợp. Viết hướng dẫn có chỗ điền domain/Document Root để
+người vận hành tự cấu hình; không chặn việc tạo tài liệu vì thiếu quyền truy cập
+hosting. Phân biệt hướng dẫn thủ công với việc đã nối CI/CD hoặc đã deploy.
+
 Nhánh `main` và cách kéo từ GitHub đã được xác nhận, không hỏi lại hoặc tự thay
 đổi. Trước khi viết cấu hình có thể triển khai, xác định domain, Document Root
 thực, đường dẫn repo cPanel, URL PMS/API và runtime build trên hosting. Hỏi đúng

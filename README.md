@@ -183,3 +183,10 @@ Xem [hướng dẫn agent cho marketing/Vietnix](.agents/skills/loha-github/refe
 về đồng bộ dependency, nhánh triển khai, `.cpanel.yml`, SPA fallback và bằng chứng
 deploy. Cấu hình hosting cần domain, Document Root, repo/nhánh, URL PMS/API và
 cách xác thực; không đưa source toàn hệ thống hoặc secret vào thư mục web.
+
+Xem [hướng dẫn deploy thủ công lên Vietnix](docs/runbooks/vietnix-landingpage.md):
+cách A build trên máy cá nhân rồi upload file tĩnh qua File Manager, không cần
+Node/npm trên hosting; cách B dùng [.cpanel.yml](.cpanel.yml) với Git Version
+Control kéo `main`. Cách B cần cấu hình Document Root/runtime thật, recipe đã
+commit và checkout hosting sạch. Hướng dẫn bao gồm lỗi “The system cannot
+deploy”, SPA fallback và kiểm tra website sau triển khai.
