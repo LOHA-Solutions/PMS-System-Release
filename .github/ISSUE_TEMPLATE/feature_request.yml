@@ -1,0 +1,30 @@
+name: Đề xuất tính năng
+description: Mô tả nhu cầu và tiêu chí nghiệm thu cho một cải tiến PMS.
+title: "[Feature] "
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Nhu cầu người dùng
+      description: Ai gặp vấn đề gì và trong tình huống nào? Không đưa dữ liệu khách hàng vào issue.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Phạm vi đề xuất
+      description: Hành vi mong muốn và thành phần bị ảnh hưởng; ghi phần ngoài phạm vi nếu cần.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Tiêu chí nghiệm thu
+      description: Các kết quả quan sát được để xác nhận tính năng đã hoàn tất.
+    validations:
+      required: true
+  - type: textarea
+    id: release
+    attributes:
+      label: Ảnh hưởng phát hành và liên kết liên quan
+      description: Migration, quyền tenant/vai trò, API, bản dịch hoặc triển khai; issue/PR liên quan nếu có.

@@ -1,0 +1,44 @@
+name: Lỗi CI/CD
+description: Theo dõi lỗi workflow, build, audit hoặc triển khai với bằng chứng cụ thể.
+title: "[CI/CD] "
+body:
+  - type: markdown
+    attributes:
+      value: Kiểm tra issue đã có trước khi tạo. Chỉ trích log đã loại bỏ secret và dữ liệu khách hàng.
+  - type: input
+    id: run
+    attributes:
+      label: URL workflow run
+    validations:
+      required: true
+  - type: input
+    id: revision
+    attributes:
+      label: Event, nhánh và commit SHA
+      description: Với PR, ghi head SHA và SHA merge/checkout nếu khác nhau.
+    validations:
+      required: true
+  - type: input
+    id: job
+    attributes:
+      label: Workflow, job và step thất bại
+    validations:
+      required: true
+  - type: textarea
+    id: failure
+    attributes:
+      label: Lỗi và cách tái hiện
+      description: Lệnh, exit status, log đã lọc và kết quả chạy lại nếu có; phân biệt điều đã biết với giả thuyết.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Tác động và điều kiện hoàn tất
+      description: Phần bị chặn, kết quả mong đợi và check cần đạt trên commit nào.
+    validations:
+      required: true
+  - type: textarea
+    id: related
+    attributes:
+      label: Issue hoặc PR liên quan

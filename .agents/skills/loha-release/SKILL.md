@@ -10,6 +10,11 @@ và website công khai `landingpage/`. Đọc [README](../../../README.md) và
 [runbook vận hành/phục hồi](../../../docs/runbooks/operations-and-restore.md).
 Xác định commit/image, môi trường và người vận hành trước khi chốt kết quả.
 
+Với tạo/sửa GitHub Actions, CI/CD, push, pull request hoặc issue, dùng thêm
+[loha-github](../loha-github/SKILL.md). Skill đó hướng dẫn thao tác GitHub;
+các yêu cầu bằng chứng staging, migration, backup/restore và worker dưới đây
+vẫn áp dụng khi phát hành hoặc triển khai.
+
 ## Repository
 
 Chạy từ thư mục gốc bằng Python 3.14 trở lên:

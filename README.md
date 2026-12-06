@@ -144,3 +144,20 @@ cấu trúc source, secret, migration, dependency, build, staging, backup/restor
 worker và rollback. Có thể yêu cầu Codex dùng `$loha-release` để kiểm tra release.
 CI chạy các kiểm tra source/build; nghiệm thu database, OTA và backup thực tế
 phải có bằng chứng trên môi trường phù hợp trước khi phát hành.
+
+## Agent và quy trình GitHub
+
+[AGENTS.md](AGENTS.md) hướng dẫn agent chọn skill và kiểm tra theo phạm vi thay đổi.
+Skill [loha-github](.agents/skills/loha-github/SKILL.md) hỗ trợ tạo/sửa workflow,
+CI/CD, chuẩn bị push, tạo/cập nhật pull request và issue. Có thể yêu cầu Codex dùng
+`$loha-github` cho các tác vụ này; dùng cùng `$loha-release` khi chuẩn bị phát hành.
+
+CI [Release checks](.github/workflows/ci.yml) chạy khi có pull request, push lên
+`main/master` hoặc chạy thủ công. Push nhánh khác chưa có PR không tự chạy workflow
+này. Repo hiện chưa có workflow deploy; cấu hình CD cần nền tảng triển khai,
+environment và quyền truy cập cụ thể.
+
+[Mẫu PR](.github/PULL_REQUEST_TEMPLATE.md) và
+[mẫu issue](.github/ISSUE_TEMPLATE) chuẩn hóa nội dung thay đổi, kết quả kiểm tra,
+lỗi có thể tái hiện, đề xuất tính năng và lỗi CI/CD. Đây là hướng dẫn agent và
+mẫu GitHub; chúng không tự tạo PR/issue hoặc deploy sau mỗi lần push.

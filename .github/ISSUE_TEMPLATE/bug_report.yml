@@ -1,0 +1,49 @@
+name: Báo lỗi PMS
+description: Báo lỗi backend, PMS/Manager hoặc landingpage có thể tái hiện.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: Không đưa secret, cookie, URL database hoặc dữ liệu khách hàng vào issue.
+  - type: dropdown
+    id: app
+    attributes:
+      label: Thành phần
+      options:
+        - Backend / API / worker
+        - Frontend PMS / Manager
+        - Landingpage
+        - Nhiều thành phần
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Môi trường và phiên bản
+      description: Local/staging/production, commit SHA hoặc phiên bản; trình duyệt nếu liên quan.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Các bước tái hiện
+      description: Dùng dữ liệu giả lập; mô tả vai trò và điều kiện gây lỗi.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Kết quả mong đợi
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Kết quả thực tế và ảnh hưởng
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Bằng chứng và liên kết liên quan
+      description: Log/ảnh đã loại bỏ dữ liệu nhạy cảm; issue/PR liên quan nếu có.
