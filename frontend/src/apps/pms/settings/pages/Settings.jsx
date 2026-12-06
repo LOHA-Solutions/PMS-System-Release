@@ -94,7 +94,7 @@ const SETTING_GROUPS = [
     id: 'system',
     name: 'Hệ thống & Bảo mật',
     icon: ShieldCheck,
-    tabs: [ ['roles', 'settings.roles']],
+    tabs: [['roles', 'settings.roles']],
   },
 ]
 
