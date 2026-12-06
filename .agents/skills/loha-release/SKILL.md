@@ -15,6 +15,12 @@ Với tạo/sửa GitHub Actions, CI/CD, push, pull request hoặc issue, dùng 
 các yêu cầu bằng chứng staging, migration, backup/restore và worker dưới đây
 vẫn áp dụng khi phát hành hoặc triển khai.
 
+Marketing trong `frontend/src/apps/marketing/` là nguồn chính, đồng bộ một chiều
+sang `landingpage/src/apps/marketing/` khi nguồn hoặc dependency công khai thay
+đổi. Việc giữ thư mục nguồn trong frontend là chủ ý, không còn là lỗi packaging.
+Với website Vietnix, đọc [quy trình đồng bộ/build/deploy](../loha-github/references/marketing-vietnix.md).
+Checker không chứng minh nội dung đã đồng bộ; cần kiểm tra/build cả hai ứng dụng.
+
 ## Repository
 
 Chạy từ thư mục gốc bằng Python 3.14 trở lên:
@@ -99,7 +105,13 @@ nghiệp vụ: không ép downgrade/bỏ guard. Kế hoạch phục hồi DB ph�
 liệu phát sinh từ thời điểm backup, dừng tác vụ ghi/OTA theo kế hoạch đã duyệt,
 và diễn tập trên bản sao trước.
 
+Với tác vụ chỉ phát hành landingpage tĩnh lên Vietnix, dùng bằng chứng đồng bộ,
+build, Git Version Control và smoke website trong quy trình riêng. Chỉ yêu cầu
+bằng chứng migration, backup/restore hoặc worker khi thay đổi chạm backend/database/
+OTA hoặc tác vụ phát hành toàn hệ thống; không tự thay đổi các hệ thống đó khi
+deploy landingpage.
+
 Báo cáo commit/image, môi trường, lệnh + exit status, PASS/FAIL/SKIP và bằng
 chứng còn thiếu. Thiếu staging, backup/restore, worker hoặc smoke evidence nghĩa
-là **chưa đủ bằng chứng để release**, kể cả khi local đều đạt. Không tự chạy
-production để lấp bằng chứng thiếu.
+là **chưa đủ bằng chứng để release trong phạm vi cần các kiểm tra đó**, kể cả
+khi local đều đạt. Không tự chạy production để lấp bằng chứng thiếu.

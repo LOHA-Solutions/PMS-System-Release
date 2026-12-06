@@ -1,6 +1,6 @@
 ---
 name: loha-github
-description: Create or repair GitHub Actions workflows and CI/CD, prepare and push changes, and create or update pull requests and issues for LOHA PMS release. Use for GitHub delivery tasks; use loha-release for release readiness and operational evidence.
+description: Create or repair GitHub Actions and CI/CD, push changes, manage pull requests and issues, synchronize frontend marketing into landingpage, and prepare Vietnix shared-hosting deployment through Git Version Control for LOHA PMS release. Use loha-release for release readiness and operational evidence.
 ---
 
 # LOHA PMS — GitHub delivery
@@ -10,14 +10,23 @@ description: Create or repair GitHub Actions workflows and CI/CD, prepare and pu
 [CI hiện có](../../../.github/workflows/ci.yml) và
 [Dependabot](../../../.github/dependabot.yml) trước khi thay đổi quy trình.
 
+Với thay đổi `frontend/src/apps/marketing/`, đồng bộ landingpage, hoặc build/deploy
+website lên shared hosting Vietnix, đọc
+[marketing và Vietnix](references/marketing-vietnix.md). Đây là quy ước nguồn
+marketing và đích triển khai đã được người dùng chọn; không đề xuất chuyển sang
+nền tảng deploy khác khi chưa được yêu cầu.
+
 ## Xác định tác vụ và quyền truy cập
 
 Phân biệt chỉnh workflow/CI/CD, chuẩn bị push, tạo/cập nhật PR và tạo/cập nhật
 issue. Thực hiện các bước liên quan trong phạm vi người dùng đã giao; cập nhật
 agent hoặc chuẩn bị cấu hình local không tự cho phép công bố lên GitHub. Nếu
 được giao cả chuỗi push → PR → theo dõi CI thì hoàn thành chuỗi đó, không hỏi
-lại từng bước. Không tự merge, tạo tag/release hoặc deploy production từ yêu
-cầu push/PR. Chỉ tạo issue khi được yêu cầu, kể cả issue theo dõi lỗi CI.
+lại từng bước. Push marketing thuộc luồng Vietnix đã giao thì tiếp tục đồng bộ,
+build và deploy theo cấu hình đích đã xác nhận; không xin lại quyền từng bước.
+Với push/PR khác, không tự mở rộng sang deploy production. Không tự merge hoặc
+tạo tag/release từ yêu cầu push/PR. Chỉ tạo issue khi được yêu cầu, kể cả issue
+theo dõi lỗi CI.
 
 Kiểm tra `git status --short`, `git remote -v`, nhánh hiện tại và diff. Giữ
 thay đổi có sẵn của người dùng, chỉ stage file thuộc tác vụ. Xác minh remote
@@ -71,11 +80,14 @@ Khi viết workflow:
 
 ## CD và triển khai
 
-Repo hiện có CI kiểm tra source/build, chưa có workflow deploy. Khi được yêu cầu
-thêm CD, đọc [loha-release](../loha-release/SKILL.md) và
-[runbook](../../../docs/runbooks/operations-and-restore.md); xác minh nền tảng
-triển khai, registry, môi trường, branch/tag và cơ chế xác thực thực tế trước
-khi nối deploy. Không đoán endpoint Coolify, tên secret hoặc registry.
+Đích triển khai landingpage là shared hosting Vietnix qua Git Version Control;
+thực hiện theo [quy trình riêng](references/marketing-vietnix.md). Repo hiện có
+CI source/build; hướng dẫn agent chưa phải workflow đồng bộ hoặc deploy đang chạy.
+Khi được giao nối CD thực tế, kiểm tra cấu hình workflow/hosting hiện có trước.
+Với backend/PMS, đọc [loha-release](../loha-release/SKILL.md) và
+[runbook](../../../docs/runbooks/operations-and-restore.md), xác minh nền tảng,
+registry, môi trường, branch/tag và cơ chế xác thực. Không suy ra backend Flask,
+PostgreSQL hoặc worker cũng được chạy trên shared hosting của landingpage.
 
 Build/kiểm tra đúng commit, định danh artifact bằng commit SHA hoặc image digest,
 và chỉ deploy khi toàn bộ check yêu cầu của phiên bản đó đạt. Với
@@ -98,6 +110,9 @@ không tự downgrade hoặc restore production.
    Fetch remote khi có quyền truy cập, xem diff/commit so với base mới nhất.
 2. Kiểm tra diff, file định stage, `git diff --check` và chạy từ gốc repo:
    `python .agents/skills/loha-release/scripts/release_check.py`.
+   Nếu marketing nguồn hoặc dependency công khai của nó thay đổi, áp dụng
+   [quy trình đồng bộ](references/marketing-vietnix.md); kiểm tra cả hai app,
+   xác định commit đã đồng bộ và không deploy bản landingpage cũ từ cùng push.
    Chạy thêm kiểm tra bị ảnh hưởng theo CI/README. Checker có `SKIP` về staging
    không phải đã nghiệm thu release; không gắn nhãn CI xanh từ kết quả local.
 3. Khi được giao commit/push, stage file cụ thể và kiểm tra staged diff trước
@@ -108,6 +123,8 @@ không tự downgrade hoặc restore production.
    bằng repo, event, branch và commit, không lấy run xanh gần nhất bất kỳ.
    Nếu trigger không khớp hoặc chưa có run, báo nguyên nhân/trạng thái chờ.
    Không tự dispatch workflow có khả năng deploy khi chỉ được giao kiểm tra CI.
+   Khi tác vụ gồm deploy marketing/Vietnix, theo dõi tiếp đồng bộ → build →
+   cập nhật Git Version Control → deploy → kiểm tra website, trong phạm vi đã giao.
 
 ## Pull request
 

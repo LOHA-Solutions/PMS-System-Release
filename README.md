@@ -154,10 +154,32 @@ CI/CD, chuẩn bị push, tạo/cập nhật pull request và issue. Có thể y
 
 CI [Release checks](.github/workflows/ci.yml) chạy khi có pull request, push lên
 `main/master` hoặc chạy thủ công. Push nhánh khác chưa có PR không tự chạy workflow
-này. Repo hiện chưa có workflow deploy; cấu hình CD cần nền tảng triển khai,
-environment và quyền truy cập cụ thể.
+này. Đích deploy landingpage là shared hosting Vietnix qua Git Version Control.
+Repo hiện chưa có workflow tự đồng bộ/deploy; cần cấu hình nhánh, hosting và
+cơ chế kết nối cụ thể trước khi bật luồng đó.
 
 [Mẫu PR](.github/PULL_REQUEST_TEMPLATE.md) và
 [mẫu issue](.github/ISSUE_TEMPLATE) chuẩn hóa nội dung thay đổi, kết quả kiểm tra,
 lỗi có thể tái hiện, đề xuất tính năng và lỗi CI/CD. Đây là hướng dẫn agent và
 mẫu GitHub; chúng không tự tạo PR/issue hoặc deploy sau mỗi lần push.
+
+### Marketing và Vietnix
+
+`frontend/src/apps/marketing/` là nguồn chính; khi thư mục này hoặc dependency
+công khai của nó thay đổi, agent phải cập nhật một chiều sang
+`landingpage/src/apps/marketing/`, gồm thêm/sửa/đổi tên/xóa file có liên quan.
+Giữ cấu hình riêng của landingpage, sửa import và URL sang PMS/API cho đúng;
+kiểm tra/build cả hai ứng dụng trước khi xuất bản.
+
+Luồng sau push cần thực hiện đồng bộ → kiểm tra → build `landingpage/dist/` →
+Git Version Control Vietnix → deploy → smoke website. Vietnix được chọn kéo
+source nhánh `main` từ GitHub. CI kiểm tra build; recipe `.cpanel.yml` trên hosting
+cần build landingpage bằng Node/npm phù hợp rồi chỉ đưa file tĩnh ra Document Root.
+Nếu hosting thiếu runtime, cần thống nhất cách nhận artifact đã build trước.
+`Update from Remote` và `Deploy HEAD Commit` là hai bước riêng; cần kết nối tự
+động bổ sung nếu muốn chạy chúng sau mỗi push hợp lệ.
+
+Xem [hướng dẫn agent cho marketing/Vietnix](.agents/skills/loha-github/references/marketing-vietnix.md)
+về đồng bộ dependency, nhánh triển khai, `.cpanel.yml`, SPA fallback và bằng chứng
+deploy. Cấu hình hosting cần domain, Document Root, repo/nhánh, URL PMS/API và
+cách xác thực; không đưa source toàn hệ thống hoặc secret vào thư mục web.

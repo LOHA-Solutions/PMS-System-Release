@@ -450,6 +450,10 @@ class Checker:
             "backend/scripts/restore_database.py",
             "frontend/src/main.jsx",
             "frontend/src/app/App.jsx",
+            "frontend/src/apps/marketing/Home.jsx",
+            "frontend/src/apps/marketing/Pricing.jsx",
+            "frontend/src/apps/marketing/Blog.jsx",
+            "frontend/src/apps/marketing/Contact.jsx",
             "landingpage/src/main.jsx",
             "landingpage/src/App.jsx",
             "landingpage/src/apps/marketing/Home.jsx",
@@ -486,15 +490,13 @@ class Checker:
             for name in (".env", ".venv", ".local-postgres", "__pycache__"):
                 if name not in rules:
                     errors.append("Backend Docker context does not exclude " + name)
-        if (self.root / "frontend/src/apps/marketing").exists():
-            errors.append("Marketing pages still inside frontend/src/apps/marketing")
         for directory in ("frontend", "landingpage"):
             if not (self.root / directory / "index.html").is_file():
                 errors.append(directory + "/index.html missing")
         self.add(
             "release-packaging",
             errors,
-            "Explicit backend runtime COPY; landingpage has independent entrypoint",
+            "Explicit backend runtime COPY; marketing source and landingpage entrypoint present",
         )
         for path in self.files:
             if path.suffix.lower() != ".md":
@@ -561,7 +563,8 @@ def main() -> int:
     checker.note(
         "environment-evidence",
         "SKIP",
-        "Verify installed lint/format/build/dependency audits, staging auth/tenant/OTA, "
+        "Verify marketing sync, installed lint/format/build/dependency audits, "
+        "staging auth/tenant/OTA, "
         "live schema/readiness/workers, backup/restore and rollback using SKILL.md",
     )
     failed = any(result["status"] == "FAIL" for result in checker.results)
