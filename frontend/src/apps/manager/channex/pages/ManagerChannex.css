@@ -317,6 +317,7 @@
 .channex-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px 12px;
 }
@@ -1116,6 +1117,9 @@
   }
   .channex-section-heading > div {
     flex-basis: 100%;
+  }
+  .channex-hotel-picker .channex-section-heading {
+    justify-content: flex-start;
   }
   .channex-hotel-list li {
     display: grid;

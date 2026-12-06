@@ -645,12 +645,6 @@
   .pms-dashboard {
     gap: 12px;
   }
-  .pms-dashboard h1 {
-    font-size: 23px;
-  }
-  .pms-dashboard .pms-dashboard-heading {
-    gap: 12px;
-  }
   .pms-dashboard .pms-dashboard-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;

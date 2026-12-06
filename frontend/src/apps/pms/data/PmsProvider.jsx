@@ -121,7 +121,6 @@ export function PmsProvider({ children }) {
     [loading, setLoading] = useState(true),
     [workspaceLoading, setWorkspaceLoading] = useState(false)
   const [workspaceRevision, setWorkspaceRevision] = useState(0),
-    [lastSyncedAt, setLastSyncedAt] = useState(null),
     [workspaceSyncError, setWorkspaceSyncError] = useState('')
   const [writeReceipt, setWriteReceipt] = useState(null)
   const [loadError, setLoadError] = useState(''),
@@ -162,7 +161,6 @@ export function PmsProvider({ children }) {
     setAdminLoadError(null)
     setAccessDialog(null)
     setWorkspaceSyncError('')
-    setLastSyncedAt(null)
     setWriteReceipt(null)
   }, [api, scope, clearDrafts])
   function acceptSession(next) {
@@ -296,7 +294,6 @@ export function PmsProvider({ children }) {
             : previous,
         )
         setWorkspaceRevision((value) => value + 1)
-        setLastSyncedAt(new Date().toISOString())
         setWorkspaceSyncError('')
         return true
       } catch (error) {
@@ -335,7 +332,6 @@ export function PmsProvider({ children }) {
     setLoadError('')
     setLoadErrorStatus(null)
     setWorkspaceSyncError('')
-    setLastSyncedAt(null)
     const saved = intents
       .acknowledged('/api/tenants/' + enc(tenantId) + '/', actorId.current)
       .at(-1)
@@ -423,7 +419,6 @@ export function PmsProvider({ children }) {
         setLoadError('')
         setLoadErrorStatus(null)
         setWorkspaceSyncError('')
-        setLastSyncedAt(null)
         try {
           localStorage.setItem(TENANT_KEY, JSON.stringify(nextId))
         } catch {
@@ -1052,7 +1047,6 @@ export function PmsProvider({ children }) {
       workspaceLoading || Boolean(user && tenantId && state.tenant?.id !== tenantId && !loadError),
     pendingRequests,
     workspaceRevision,
-    lastSyncedAt,
     workspaceSyncError,
     writeReceipt,
     refreshWorkspace,

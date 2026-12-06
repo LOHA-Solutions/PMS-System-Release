@@ -65,7 +65,13 @@ const editDraft = (booking) => ({
   nationality: booking?.guests?.[0]?.nationality || '',
 })
 
-export default function BookingDetailPanel({ bookingId, onClose, initialTab, returnLabel }) {
+export default function BookingDetailPanel({
+  bookingId,
+  onClose,
+  initialTab,
+  returnLabel,
+  collectBeforeCheckout = false,
+}) {
   useI18n()
   const [activeTab, setActiveTab] = useState(() => resolveTab(initialTab))
   const [visitedTabs, setVisitedTabs] = useState(() => {
@@ -716,6 +722,7 @@ export default function BookingDetailPanel({ bookingId, onClose, initialTab, ret
                 onPendingChange={handleChildPendingChange}
                 isParentPending={isParentPending}
                 onCheckout={onCheckout}
+                collectBeforeCheckout={collectBeforeCheckout}
               />
             </div>
           ))}

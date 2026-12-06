@@ -678,8 +678,7 @@ textarea {
   .pms-legacy-overlay div[style*='grid-template-columns'] {
     grid-template-columns: minmax(0, 1fr) !important;
   }
-  .pms-legacy-overlay
-    div[style*='display: flex'][style*='justify-content: space-between'] {
+  .pms-legacy-overlay div[style*='display: flex'][style*='justify-content: space-between'] {
     flex-wrap: wrap;
     gap: 12px;
   }

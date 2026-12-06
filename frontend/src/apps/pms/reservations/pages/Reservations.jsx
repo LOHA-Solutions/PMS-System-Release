@@ -19,6 +19,7 @@ import {
   AlertCircle,
 } from 'lucide-react'
 import { usePms } from '../../data/usePms'
+import { hiddenByRole } from '../../data/roleProfiles'
 import { today, nights, statusLabels, money, bookingRooms } from '../../data/model'
 import BookingModal from '../components/BookingModal'
 import BookingDetailPanel from '../components/BookingDetailPanel'
@@ -26,6 +27,7 @@ import DateInput from '../../../../shared/components/DateInput.jsx'
 import './Reservations.css'
 import { downloadCsv } from '../../../../shared/lib/csv'
 import { reservationCsvHeaders, reservationCsvRows } from '../reservationsCsv.js'
+import { reservationTaskMatches as TASK_MATCH } from '../reservationTasks.js'
 
 // URL contract (all optional; absent = all bookings):
 //   task=arrivals|departures|inhouse|overdue, date=YYYY-MM-DD (task day, default hotel today),
@@ -39,13 +41,6 @@ const TASK_OPTIONS = [
   ['inhouse', 'Đang ở (hiện tại)'],
   ['overdue', 'Quá hạn trả phòng'],
 ]
-const day10 = (value) => String(value ?? '').slice(0, 10)
-const TASK_MATCH = {
-  arrivals: (booking, day) => booking.status === 'CONFIRMED' && day10(booking.checkIn) === day,
-  departures: (booking, day) => booking.status === 'IN_HOUSE' && day10(booking.checkOut) === day,
-  overdue: (booking, day) => booking.status === 'IN_HOUSE' && day10(booking.checkOut) < day,
-  inhouse: (booking) => booking.status === 'IN_HOUSE',
-}
 const fold = (value) =>
   String(value ?? '')
     .normalize('NFD')
@@ -121,6 +116,10 @@ export default function Reservations() {
     location = useLocation(),
     navigate = useNavigate()
   const { bookings, rooms, roomTypes, settings, allowAction, bookingSources = [] } = pms
+  // Role chỉ xem (Kế toán) không thấy nút tạo; khóa do gói vẫn hiện để mời nâng cấp.
+  const canOfferCreate = !hiddenByRole(
+    pms.access?.('reservations.write', 'RESERVATION_CREATE', true),
+  )
   const returnTo = workflowReturnTarget(location, selectedBookingId, pms)
   const { task, date, query, status, source, page, problems } = readFilters(searchParams)
   const [filterMenu, setFilterMenu] = useState('')
@@ -151,17 +150,32 @@ export default function Reservations() {
   const draftInvalid = usesDate && !dateDraftValid
   const invalid = problems.length > 0 || draftInvalid
   const needle = fold(query.trim())
+  const matchingBookings =
+    needle || source
+      ? bookings.filter(
+          (booking) =>
+            (!source || booking.source === source) &&
+            (!needle ||
+              fold(
+                `${booking.id} ${booking.guest} ${bookingRooms(booking).join(' ')} ${booking.phone || ''}`,
+              ).includes(needle)),
+        )
+      : bookings
   const filtered = invalid
     ? []
-    : bookings.filter(
-        (b) =>
-          (!task || TASK_MATCH[task](b, day)) &&
-          (!needle ||
-            fold(
-              b.id + ' ' + b.guest + ' ' + bookingRooms(b).join(' ') + ' ' + (b.phone || ''),
-            ).includes(needle)) &&
-          (!status || b.status === status) &&
-          (!source || b.source === source),
+    : matchingBookings.filter(
+        (booking) =>
+          (!task || TASK_MATCH[task](booking, day)) && (!status || booking.status === status),
+      )
+  const taskCounts = invalid
+    ? null
+    : Object.fromEntries(
+        TASK_OPTIONS.map(([code]) => [
+          code,
+          code
+            ? matchingBookings.filter((booking) => TASK_MATCH[code](booking, day)).length
+            : matchingBookings.length,
+        ]),
       )
   const pageCount = Math.max(1, Math.ceil(filtered.length / 10))
   const currentPage = Math.min(page, pageCount)
@@ -203,7 +217,7 @@ export default function Reservations() {
       next.delete('res_page')
     })
   }
-  // A status chip is an all-bookings filter: leave the task scope instead of ANDing contradictory filters.
+  // Choosing a status leaves the task scope so the filters do not conflict.
   const chooseStatus = (code) => {
     setDateDraftValid(true)
     update((next) => {
@@ -286,49 +300,52 @@ export default function Reservations() {
           </Link>
         </p>
       )}
-      <header className="loha-reservations-heading">
-        <div>
-          <span className="loha-reservations-eyebrow">{labelUi('QUẢN LÝ LƯU TRÚ')}</span>
-          <h1>{tUi('nav.bookings')}</h1>
-          <p>{labelUi('Tra cứu, sắp xếp phòng và theo dõi từng lượt lưu trú.')}</p>
-        </div>
-        <div className="loha-reservations-actions">
-          <button
-            type="button"
-            disabled={invalid}
-            title={invalid ? labelUi('Sửa bộ lọc không hợp lệ trước khi xuất dữ liệu') : undefined}
-            onClick={() => {
-              if (!invalid) exportCsv(filtered)
-            }}
-          >
-            <Download size={16} aria-hidden="true" />
-            {labelUi('Xuất dữ liệu')}
-          </button>
-          <button type="button" className="is-primary" onClick={openCreate}>
-            <Plus size={17} aria-hidden="true" />
-            {labelUi('Tạo đặt phòng')}
-          </button>
-        </div>
-      </header>
+      <h1 className="loha-reservations-visually-hidden">{tUi('nav.bookings')}</h1>
 
       <section className="loha-reservations-tasks" aria-label={labelUi('Danh sách công việc')}>
-        <div
-          className="loha-reservations-task-presets"
-          role="group"
-          aria-label={labelUi('Danh sách công việc')}
-        >
-          {TASK_OPTIONS.map(([code, label]) => (
+        <div className="loha-reservations-task-toolbar">
+          <div
+            className="loha-reservations-task-presets"
+            role="group"
+            aria-label={labelUi('Danh sách công việc')}
+          >
+            {TASK_OPTIONS.map(([code, label]) => (
+              <button
+                key={code || 'all'}
+                type="button"
+                data-task={code || 'all'}
+                className={task === code ? 'is-selected' : ''}
+                aria-pressed={task === code}
+                onClick={() => chooseTask(code)}
+              >
+                {labelUi(label)}{' '}
+                {taskCounts && (
+                  <span className="loha-reservations-task-count">{taskCounts[code]}</span>
+                )}
+              </button>
+            ))}
+          </div>
+          <div className="loha-reservations-actions">
             <button
-              key={code || 'all'}
               type="button"
-              data-task={code || 'all'}
-              className={task === code ? 'is-selected' : ''}
-              aria-pressed={task === code}
-              onClick={() => chooseTask(code)}
+              disabled={invalid}
+              title={
+                invalid ? labelUi('Sửa bộ lọc không hợp lệ trước khi xuất dữ liệu') : undefined
+              }
+              onClick={() => {
+                if (!invalid) exportCsv(filtered)
+              }}
             >
-              {labelUi(label)}
+              <Download size={16} aria-hidden="true" />
+              {labelUi('Xuất dữ liệu')}
             </button>
-          ))}
+            {canOfferCreate && (
+              <button type="button" className="is-primary" onClick={openCreate}>
+                <Plus size={17} aria-hidden="true" />
+                {labelUi('Tạo đặt phòng')}
+              </button>
+            )}
+          </div>
         </div>
         {usesDate && (
           <div className="loha-reservations-task-date">
@@ -399,31 +416,6 @@ export default function Reservations() {
         </div>
       )}
 
-      <div
-        className="loha-reservations-status-strip"
-        aria-label={labelUi('Tổng theo trạng thái, tất cả đặt phòng mọi ngày')}
-      >
-        {[['', 'Tất cả'], ...Object.entries(statusLabels)].map(([code, label]) => {
-          const selected = !task && status === code && !problems.length
-          return (
-            <button
-              key={code}
-              type="button"
-              className={selected ? 'is-selected' : ''}
-              aria-pressed={selected}
-              onClick={() => chooseStatus(code)}
-            >
-              <span>{labelUi(label)}</span>
-              <strong>
-                {code
-                  ? bookings.filter((booking) => booking.status === code).length
-                  : bookings.length}
-              </strong>
-            </button>
-          )
-        })}
-      </div>
-
       <section className="loha-reservations-panel" aria-label={labelUi('Danh sách đặt phòng')}>
         <div className="loha-reservations-toolbar">
           <label className="loha-reservations-search">
@@ -472,7 +464,7 @@ export default function Reservations() {
                   <option value="">{tUi('common.allStatuses')}</option>
                   {Object.entries(statusLabels).map(([code, label]) => (
                     <option key={code} value={code}>
-                      {labelUi(label)}
+                      {`${labelUi(label)} (${matchingBookings.filter((booking) => booking.status === code).length})`}
                     </option>
                   ))}
                 </select>

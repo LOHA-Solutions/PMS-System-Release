@@ -143,6 +143,7 @@ export default function Header({ onOpenNavigation }) {
           <button
             type="button"
             className="pms-account-trigger"
+            data-role={role || undefined}
             ref={triggerRef}
             aria-label={tUi('header.accountMenu')}
             aria-expanded={profileOpen}
@@ -158,7 +159,7 @@ export default function Header({ onOpenNavigation }) {
           </button>
           {profileOpen && (
             <div id="pms-account-menu" className="pms-account-menu">
-              <div className="pms-account-identity">
+              <div className="pms-account-identity" data-role={role || undefined}>
                 <strong>{user?.name}</strong>
                 <span>{user?.email}</span>
                 <small>{labelUi(ROLE_NAMES[role])}</small>

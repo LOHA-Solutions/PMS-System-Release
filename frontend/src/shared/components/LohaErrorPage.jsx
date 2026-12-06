@@ -12,6 +12,7 @@ import {
   CircleAlert,
 } from 'lucide-react'
 import { usePms } from '../../apps/pms/data/usePms'
+import { homePath } from '../../apps/pms/data/roleProfiles'
 import LohaBrand from './LohaBrand'
 import { errorScreens, readableErrorMessage } from './errorStatus'
 import './LohaErrorPage.css'
@@ -43,15 +44,7 @@ export default function LohaErrorPage({
           : status === 401
             ? LogIn
             : CircleAlert
-  const home = !user
-    ? '/'
-    : isManager
-      ? '/manager/dashboard'
-      : role === 'HOUSEKEEPING'
-        ? '/id/housekeeping/status'
-        : role === 'ACCOUNTANT'
-          ? '/id/cashflow'
-          : '/id/dashboard'
+  const home = !user ? '/' : isManager ? '/manager/dashboard' : homePath(role)
   const login =
     '/id/login' +
     (status === 401 ? `?next=${encodeURIComponent(location.pathname + location.search)}` : '')
