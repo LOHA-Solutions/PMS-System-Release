@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   KeyRound,
   LogOut,
-  Mail,
   RefreshCw,
   Save,
   ShieldCheck,
@@ -50,14 +49,6 @@ function ProfileWorkspace() {
   const sessions = loading ? [] : sessionData.rows
   const sessionError = loading ? '' : sessionData.error
   const busy = Boolean(pending)
-  const roleName = user?.globalRole === 'SUPER_ADMIN' ? 'Super Admin' : 'System Manager'
-  const initials = (user?.name || user?.email || 'LOHA')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0])
-    .join('')
-    .toUpperCase()
 
   async function run(section, action, success) {
     if (working.current) return
@@ -117,31 +108,6 @@ function ProfileWorkspace() {
 
   return (
     <div className="manager-page manager-self-profile">
-      <div className="manager-page-heading">
-        <div>
-          <span className="manager-eyebrow">{labelUi('Tài khoản quản trị')}</span>
-          <h2>{labelUi('Hồ sơ & bảo mật')}</h2>
-          <p>{labelUi('Thông tin cá nhân và các phiên đăng nhập của bạn.')}</p>
-        </div>
-      </div>
-
-      <section className="manager-panel manager-profile-summary" aria-label={tUi('nav.profile')}>
-        <span className="manager-profile-avatar" aria-hidden="true">
-          {initials}
-        </span>
-        <div className="manager-profile-summary-copy">
-          <strong>{user?.name}</strong>
-          <span>
-            <Mail size={16} aria-hidden="true" />
-            {user?.email}
-          </span>
-        </div>
-        <span className="manager-profile-role">
-          <ShieldCheck size={16} aria-hidden="true" />
-          {roleName}
-        </span>
-      </section>
-
       <section
         className="manager-panel manager-profile-card"
         aria-labelledby="manager-profile-info"

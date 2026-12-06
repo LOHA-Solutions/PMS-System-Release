@@ -5,11 +5,8 @@
   min-width: 0;
 }
 .channex-hotel-picker .channex-section-heading {
+  justify-content: flex-end;
   padding: 16px;
-}
-.channex-hotel-picker h2 {
-  margin: 0;
-  font-size: 20px;
 }
 .channex-hotel-controls {
   display: flex;

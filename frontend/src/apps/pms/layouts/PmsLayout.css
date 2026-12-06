@@ -36,33 +36,6 @@
 .pms-shell button:disabled {
   cursor: not-allowed;
 }
-.pms-workspace-refresh {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px 16px;
-  margin-bottom: 16px;
-  color: var(--text-muted);
-  font-size: 12px;
-}
-.pms-workspace-refresh button {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  background: var(--bg-surface);
-  color: var(--accent-primary);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.pms-workspace-refresh button:disabled {
-  opacity: 0.6;
-}
 .pms-skip-link {
   position: fixed;
   top: -80px;
@@ -247,8 +220,8 @@
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  padding: 12px 16px;
-  min-height: 64px;
+  padding: 5px 10px;
+  min-height: 30px;
   flex-shrink: 0;
   background: white;
   border-bottom: 1px solid var(--border-color);
@@ -285,14 +258,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.pms-topbar-context label {
-  display: block;
-  font-size: 9px;
-  letter-spacing: 1.5px;
-  color: var(--text-muted);
-  margin-bottom: 2px;
-  cursor: default;
 }
 .pms-topbar-context select {
   display: block;
@@ -483,6 +448,29 @@
   background: #fff4dd;
   color: #915700;
   font-size: 13px;
+}
+.pms-sync-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.pms-sync-notice button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  color: var(--accent-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pms-sync-notice button:disabled {
+  opacity: 0.6;
+}
+.pms-sync-blocked {
+  flex-basis: 100%;
 }
 .pms-shell .pms-original {
   padding: 0 !important;
@@ -889,4 +877,39 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Màu nhấn theo vai trò để nhân viên biết đang dùng tài khoản nào. */
+.pms-account-trigger[data-role],
+.pms-account-identity[data-role] {
+  --role-accent: #086ab4;
+  --role-soft: #eaf4fc;
+}
+.pms-account-trigger[data-role='FRONT_DESK'],
+.pms-account-identity[data-role='FRONT_DESK'] {
+  --role-accent: #0f766e;
+  --role-soft: #e6f6f4;
+}
+.pms-account-trigger[data-role='HOUSEKEEPING'],
+.pms-account-identity[data-role='HOUSEKEEPING'] {
+  --role-accent: #9a3412;
+  --role-soft: #fdf0e8;
+}
+.pms-account-trigger[data-role='ACCOUNTANT'],
+.pms-account-identity[data-role='ACCOUNTANT'] {
+  --role-accent: #6d28d9;
+  --role-soft: #f3edfd;
+}
+.pms-account-trigger[data-role] .pms-account-avatar {
+  color: var(--role-accent);
+  background: var(--role-soft);
+}
+.pms-account-trigger[data-role] .pms-account-copy small,
+.pms-account-identity[data-role] small {
+  justify-self: start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: var(--role-accent);
+  background: var(--role-soft);
+  font-weight: 600;
 }

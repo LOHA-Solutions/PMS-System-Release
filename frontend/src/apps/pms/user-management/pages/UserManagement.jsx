@@ -202,16 +202,8 @@ function UserManagementContent() {
 
   return (
     <div className="owner-users-page">
-      <header className="owner-users-heading">
-        <div>
-          <span className="owner-users-eyebrow">
-            <ShieldCheck size={15} aria-hidden="true" />
-            {tUi('users.hotelAccess')}
-          </span>
-          <h1>{tUi('nav.users')}</h1>
-          <p>{tUi('users.subtitle')}</p>
-        </div>
-        {canView && (
+      {canView && (
+        <header className="owner-users-heading">
           <button
             type="button"
             className="owner-users-button owner-users-button--primary"
@@ -221,8 +213,8 @@ function UserManagementContent() {
             <Plus size={17} aria-hidden="true" />
             {tUi('users.addAccount')}
           </button>
-        )}
-      </header>
+        </header>
+      )}
 
       {loading || workspaceLoading ? (
         <div className="owner-users-card owner-users-empty" role="status">

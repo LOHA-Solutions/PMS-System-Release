@@ -94,7 +94,7 @@ const SETTING_GROUPS = [
     id: 'system',
     name: 'Hệ thống & Bảo mật',
     icon: ShieldCheck,
-    tabs: [['roles', 'settings.roles']],
+    tabs: [ ['roles', 'settings.roles']],
   },
 ]
 
@@ -247,7 +247,7 @@ export default function Settings() {
             className={`pms-settings-section${group.id === 'inventory' ? ' inventory-settings-section' : ''}`}
             aria-labelledby="pms-settings-section-title"
           >
-            <header className="pms-settings-heading">
+            {/* <header className="pms-settings-heading">
               <span className="pms-settings-heading-icon">
                 <Icon size={23} aria-hidden="true" />
               </span>
@@ -255,7 +255,7 @@ export default function Settings() {
                 <h2 id="pms-settings-section-title">{labelUi(group.name)}</h2>
                 <p>{tUi(`settingsUi.${group.id}Description`)}</p>
               </div>
-            </header>
+            </header> */}
             {group.tabs && (
               <SettingsTabs
                 tabs={group.tabs}

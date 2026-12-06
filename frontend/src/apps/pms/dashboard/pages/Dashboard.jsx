@@ -13,10 +13,12 @@ import {
   CheckCircle2,
   AlertCircle,
   ArrowUpRight,
-  CalendarDays,
   Search,
   X,
+  Wallet,
+  Receipt,
 } from 'lucide-react'
+import { dashboardLayout, financeSummary, visibleShortcuts } from '../../data/roleProfiles'
 import './Dashboard.css'
 
 // Case- and accent-insensitive matching so "nguyen" finds "Nguyễn".
@@ -37,7 +39,8 @@ const taskLink = (task, date) => `/id/reservations?task=${task}&date=${date}`
 
 export default function Dashboard() {
   useI18n()
-  const { settings, getDashboardReport, workspaceRevision } = usePms()
+  const { settings, getDashboardReport, workspaceRevision, role, routeAccess } = usePms()
+  const layout = dashboardLayout(role)
   const date = today(settings.timezone)
   const [data, setData] = React.useState(null)
   const [loading, setLoading] = React.useState(true)
@@ -80,19 +83,145 @@ export default function Dashboard() {
   const matches = (booking) => !needle || searchText(booking).includes(needle)
   const shownArrivals = arrivalBookings.filter(matches)
   const shownDepartures = departureBookings.filter(matches)
+  const finance = financeSummary(data)
+  const emptyDetail = loading ? tUi('common.loadingShort') : tUi('dashboard.noData')
+  const metricCards = {
+    arrivals: {
+      title: tUi('dashboard.arrivals'),
+      value: String(arriving),
+      unit: tUi('common.roomsLower'),
+      detail: tUi('dashboard.arrivalsDetail'),
+      icon: <LogIn size={20} />,
+    },
+    departures: {
+      title: tUi('dashboard.departures'),
+      value: String(departing),
+      unit: tUi('common.roomsLower'),
+      detail: tUi('dashboard.departuresDetail'),
+      icon: <LogOut size={20} />,
+    },
+    occupied: {
+      title: tUi('dashboard.occupied'),
+      value: String(occupied),
+      unit: tUi('common.roomsLower'),
+      detail: tUi('dashboard.checkedIn'),
+      icon: <Users size={20} />,
+    },
+    occupancy: {
+      title: tUi('dashboard.occupancy'),
+      value: data ? `${Number(data.occupancy).toFixed(1)}%` : '—',
+      detail: data ? tUi('dashboard.usedRooms', { occupied, total: activeRooms }) : emptyDetail,
+      icon: <Percent size={20} />,
+    },
+    overdue: {
+      title: tUi('roleDashboard.overdue'),
+      value: data ? String(alerts?.overdueDepartures?.length ?? 0) : '—',
+      unit: tUi('roleDashboard.overdueUnit'),
+      detail: data ? tUi('roleDashboard.overdueDetail') : emptyDetail,
+      icon: <Clock size={20} />,
+    },
+    revenue: {
+      title: tUi('roleDashboard.revenueToday'),
+      value: finance ? money(finance.revenue, data.currency) : '—',
+      detail: finance
+        ? tUi('roleDashboard.revenueDetail')
+        : data
+          ? tUi('roleDashboard.noFinance')
+          : emptyDetail,
+      icon: <Wallet size={20} />,
+    },
+    balanceDue: {
+      title: tUi('roleDashboard.balanceDue'),
+      value: finance ? money(finance.balanceDue, data.currency) : '—',
+      detail: finance
+        ? tUi('roleDashboard.balanceDetail', { currency: data.currency })
+        : data
+          ? tUi('roleDashboard.noFinance')
+          : emptyDetail,
+      icon: <Receipt size={20} />,
+    },
+  }
+  const taskItems = {
+    dirty: alerts?.dirtyRooms.length > 0 && (
+      <TaskItem
+        key="dirty"
+        icon={<AlertCircle size={18} />}
+        title={tUi('dashboard.dirtyCount', { count: alerts.dirtyRooms.length })}
+        desc={tUi('dashboard.roomPrefix') + alerts.dirtyRooms.map((r) => r.number).join(', ')}
+        tone="danger"
+        to="/id/housekeeping/status"
+      />
+    ),
+    inspection: alerts?.inspectionRooms.length > 0 && (
+      <TaskItem
+        key="inspection"
+        icon={<CheckCircle2 size={18} />}
+        title={tUi('dashboard.inspectionCount', { count: alerts.inspectionRooms.length })}
+        desc={tUi('dashboard.roomPrefix') + alerts.inspectionRooms.map((r) => r.number).join(', ')}
+        to="/id/housekeeping/status"
+      />
+    ),
+    overdue: alerts?.overdueDepartures.length > 0 && (
+      <TaskItem
+        key="overdue"
+        icon={<Clock size={18} />}
+        title={tUi('dashboard.overdueCount', { count: alerts.overdueDepartures.length })}
+        desc={alerts.overdueDepartures.map((b) => b.guest).join(', ')}
+        tone="warning"
+        to={taskLink('overdue', date)}
+      />
+    ),
+    arrivals: alerts?.pendingArrivals.length > 0 && (
+      <TaskItem
+        key="arrivals"
+        icon={<Users size={18} />}
+        title={tUi('dashboard.arrivalCount', { count: alerts.pendingArrivals.length })}
+        desc={alerts.pendingArrivals.map((b) => b.guest).join(', ')}
+        to={taskLink('arrivals', date)}
+      />
+    ),
+  }
+  const shownTasks = layout.tasks.map((key) => taskItems[key]).filter(Boolean)
+  const showArrivals = layout.queues.includes('arrivals')
+  const showDepartures = layout.queues.includes('departures')
+  const overviewFirst = layout.order[0] === 'overview'
+  const overview = data && (
+    <div className={`pms-dashboard-overview${layout.overview.length === 1 ? ' is-single' : ''}`}>
+      {layout.overview.includes('chart') && (
+        <ChartPanel chart={chart} hasFinance={hasFinance} currency={data.currency} />
+      )}
+      {layout.overview.includes('shortcuts') && (
+        <ShortcutPanel items={visibleShortcuts(routeAccess)} />
+      )}
+      {layout.overview.includes('tasks') && (
+        <section
+          className="pms-dashboard-panel pms-dashboard-tasks"
+          aria-labelledby="dashboard-tasks-title"
+        >
+          <div className="pms-dashboard-panel-heading">
+            <div>
+              <h2 id="dashboard-tasks-title">{tUi('dashboard.tasks')}</h2>
+              <p>{tUi('dashboard.tasksDetail')}</p>
+            </div>
+            <Clock size={18} aria-hidden="true" />
+          </div>
+          <div className="pms-dashboard-task-list">
+            {shownTasks}
+            {!shownTasks.length && (
+              <div className="pms-dashboard-empty">
+                <CheckCircle2 size={24} aria-hidden="true" />
+                <p>{tUi('dashboard.noTasks')}</p>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+    </div>
+  )
 
   return (
     <div className="pms-dashboard">
-      <div className="pms-dashboard-heading">
-        <div>
-          <p className="pms-dashboard-eyebrow">{tUi('dashboard.operations')}</p>
-          <h1>{tUi('dashboard.today')}</h1>
-          <p className="pms-dashboard-subtitle">
-            <CalendarDays size={14} aria-hidden="true" /> {tUi('common.date')}{' '}
-            <time dateTime={date}>{date.split('-').reverse().join('/')}</time>
-          </p>
-        </div>
-      </div>
+      <h1 className="visually-hidden">{tUi(layout.titleKey)}</h1>
 
       {error && (
         <div role="alert" className="pms-dashboard-error">
@@ -105,40 +234,9 @@ export default function Dashboard() {
       )}
 
       <dl className="pms-dashboard-metrics" aria-busy={loading}>
-        <MetricCard
-          title={tUi('dashboard.arrivals')}
-          value={String(arriving)}
-          unit={tUi('common.roomsLower')}
-          detail={tUi('dashboard.arrivalsDetail')}
-          icon={<LogIn size={20} />}
-        />
-        <MetricCard
-          title={tUi('dashboard.departures')}
-          value={String(departing)}
-          unit={tUi('common.roomsLower')}
-          detail={tUi('dashboard.departuresDetail')}
-          icon={<LogOut size={20} />}
-        />
-        <MetricCard
-          title={tUi('dashboard.occupied')}
-          value={String(occupied)}
-          unit={tUi('common.roomsLower')}
-          detail={tUi('dashboard.checkedIn')}
-          icon={<Users size={20} />}
-        />
-        <MetricCard
-          title={tUi('dashboard.occupancy')}
-          value={data ? `${Number(data.occupancy).toFixed(1)}%` : '—'}
-          detail={
-            data
-              ? tUi('dashboard.usedRooms', { occupied, total: activeRooms })
-              : loading
-                ? tUi('common.loadingShort')
-                : tUi('dashboard.noData')
-          }
-          icon={<Percent size={20} />}
-          highlight
-        />
+        {layout.metrics.map((key) => (
+          <MetricCard key={key} {...metricCards[key]} highlight={key === layout.highlight} />
+        ))}
       </dl>
 
       <p role="status" className="pms-dashboard-sync">
@@ -155,6 +253,7 @@ export default function Dashboard() {
 
       {data && (
         <>
+          {overviewFirst && overview}
           <section className="pms-dashboard-queues" aria-labelledby="dashboard-queues-title">
             <div className="pms-dashboard-queue-toolbar">
               <h2 id="dashboard-queues-title">{labelUi('Khách đến và khách đi hôm nay')}</h2>
@@ -187,134 +286,74 @@ export default function Dashboard() {
                 </p>
               )}
             </div>
-            <div className="pms-dashboard-bookings">
-              <ListContainer
-                id="arrivals"
-                title={tUi('dashboard.arrivals')}
-                shown={shownArrivals.length}
-                total={arrivalBookings.length}
-                filtered={Boolean(needle)}
-                icon={<LogIn size={18} />}
-                to={taskLink('arrivals', date)}
-              >
-                {shownArrivals.map((b, index) => (
-                  <ListItem
-                    key={b.id + ':' + index}
-                    booking={b}
-                    time={settings.checkInTime}
-                    status={
-                      b.balance !== undefined
-                        ? tUi('dashboard.balancePrefix') + money(b.balance, b.currency)
-                        : 'Chờ nhận phòng'
-                    }
-                    action="Xem đặt phòng"
-                  />
-                ))}
-                <QueueEmpty
-                  total={arrivalBookings.length}
+            <div
+              className={`pms-dashboard-bookings${layout.queues.length === 1 ? ' is-single' : ''}`}
+            >
+              {showArrivals && (
+                <ListContainer
+                  id="arrivals"
+                  title={tUi('dashboard.arrivals')}
                   shown={shownArrivals.length}
-                  query={query}
-                />
-              </ListContainer>
-              <ListContainer
-                id="departures"
-                title={tUi('dashboard.departures')}
-                shown={shownDepartures.length}
-                total={departureBookings.length}
-                filtered={Boolean(needle)}
-                icon={<LogOut size={18} />}
-                to={taskLink('departures', date)}
-              >
-                {shownDepartures.map((b, index) => (
-                  <ListItem
-                    key={b.id + ':' + index}
-                    booking={b}
-                    time={settings.checkOutTime}
-                    status={
-                      b.balance !== undefined
-                        ? tUi('dashboard.balancePrefix') + money(b.balance, b.currency)
-                        : 'Chờ trả phòng'
-                    }
-                    action="Xem thanh toán"
-                    tab="payments"
+                  total={arrivalBookings.length}
+                  filtered={Boolean(needle)}
+                  icon={<LogIn size={18} />}
+                  to={taskLink('arrivals', date)}
+                >
+                  {shownArrivals.map((b, index) => (
+                    <ListItem
+                      key={b.id + ':' + index}
+                      booking={b}
+                      time={settings.checkInTime}
+                      status={
+                        b.balance !== undefined
+                          ? tUi('dashboard.balancePrefix') + money(b.balance, b.currency)
+                          : 'Chờ nhận phòng'
+                      }
+                      action="Xem đặt phòng"
+                    />
+                  ))}
+                  <QueueEmpty
+                    total={arrivalBookings.length}
+                    shown={shownArrivals.length}
+                    query={query}
                   />
-                ))}
-                <QueueEmpty
-                  total={departureBookings.length}
+                </ListContainer>
+              )}
+              {showDepartures && (
+                <ListContainer
+                  id="departures"
+                  title={tUi('dashboard.departures')}
                   shown={shownDepartures.length}
-                  query={query}
-                />
-              </ListContainer>
+                  total={departureBookings.length}
+                  filtered={Boolean(needle)}
+                  icon={<LogOut size={18} />}
+                  to={taskLink('departures', date)}
+                >
+                  {shownDepartures.map((b, index) => (
+                    <ListItem
+                      key={b.id + ':' + index}
+                      booking={b}
+                      time={settings.checkOutTime}
+                      status={
+                        b.balance !== undefined
+                          ? tUi('dashboard.balancePrefix') + money(b.balance, b.currency)
+                          : 'Chờ trả phòng'
+                      }
+                      action="Xem thanh toán"
+                      tab="payments"
+                    />
+                  ))}
+                  <QueueEmpty
+                    total={departureBookings.length}
+                    shown={shownDepartures.length}
+                    query={query}
+                  />
+                </ListContainer>
+              )}
             </div>
           </section>
 
-          <div className="pms-dashboard-overview">
-            <ChartPanel chart={chart} hasFinance={hasFinance} currency={data.currency} />
-            <section
-              className="pms-dashboard-panel pms-dashboard-tasks"
-              aria-labelledby="dashboard-tasks-title"
-            >
-              <div className="pms-dashboard-panel-heading">
-                <div>
-                  <h2 id="dashboard-tasks-title">{tUi('dashboard.tasks')}</h2>
-                  <p>{tUi('dashboard.tasksDetail')}</p>
-                </div>
-                <Clock size={18} aria-hidden="true" />
-              </div>
-              <div className="pms-dashboard-task-list">
-                {alerts?.dirtyRooms.length > 0 && (
-                  <TaskItem
-                    icon={<AlertCircle size={18} />}
-                    title={tUi('dashboard.dirtyCount', { count: alerts.dirtyRooms.length })}
-                    desc={
-                      tUi('dashboard.roomPrefix') +
-                      alerts.dirtyRooms.map((r) => r.number).join(', ')
-                    }
-                    tone="danger"
-                    to="/id/housekeeping/status"
-                  />
-                )}
-                {alerts?.inspectionRooms.length > 0 && (
-                  <TaskItem
-                    icon={<CheckCircle2 size={18} />}
-                    title={tUi('dashboard.inspectionCount', {
-                      count: alerts.inspectionRooms.length,
-                    })}
-                    desc={
-                      tUi('dashboard.roomPrefix') +
-                      alerts.inspectionRooms.map((r) => r.number).join(', ')
-                    }
-                    to="/id/housekeeping/status"
-                  />
-                )}
-                {alerts?.overdueDepartures.length > 0 && (
-                  <TaskItem
-                    icon={<Clock size={18} />}
-                    title={tUi('dashboard.overdueCount', {
-                      count: alerts.overdueDepartures.length,
-                    })}
-                    desc={alerts.overdueDepartures.map((b) => b.guest).join(', ')}
-                    tone="warning"
-                    to={taskLink('overdue', date)}
-                  />
-                )}
-                {alerts?.pendingArrivals.length > 0 && (
-                  <TaskItem
-                    icon={<Users size={18} />}
-                    title={tUi('dashboard.arrivalCount', { count: alerts.pendingArrivals.length })}
-                    desc={alerts.pendingArrivals.map((b) => b.guest).join(', ')}
-                    to={taskLink('arrivals', date)}
-                  />
-                )}
-                {!Object.values(alerts || {}).some((rows) => rows.length) && (
-                  <div className="pms-dashboard-empty">
-                    <CheckCircle2 size={24} aria-hidden="true" />
-                    <p>{tUi('dashboard.noTasks')}</p>
-                  </div>
-                )}
-              </div>
-            </section>
-          </div>
+          {!overviewFirst && overview}
         </>
       )}
     </div>
@@ -446,6 +485,34 @@ function ChartPanel({ chart, hasFinance, currency }) {
             </table>
           </div>
         </details>
+      </div>
+    </section>
+  )
+}
+
+function ShortcutPanel({ items }) {
+  useI18n()
+  return (
+    <section
+      className="pms-dashboard-panel pms-dashboard-tasks"
+      aria-labelledby="dashboard-shortcuts-title"
+    >
+      <div className="pms-dashboard-panel-heading">
+        <div>
+          <h2 id="dashboard-shortcuts-title">{tUi('roleDashboard.shortcuts')}</h2>
+          <p>{tUi('roleDashboard.shortcutsDetail')}</p>
+        </div>
+        <Wallet size={18} aria-hidden="true" />
+      </div>
+      <div className="pms-dashboard-task-list">
+        {items.map((item) => (
+          <TaskItem
+            key={item.path}
+            icon={<ArrowUpRight size={18} />}
+            title={tUi(item.labelKey)}
+            to={item.path}
+          />
+        ))}
       </div>
     </section>
   )

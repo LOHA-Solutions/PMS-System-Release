@@ -60,12 +60,6 @@ export default function ChannelsView({
       aria-busy={query.loading}
     >
       <div className="channex-section-heading">
-        <div>
-          <h3>{labelUi('Kết nối OTA')}</h3>
-          <p>
-            {labelUi('Liên kết Booking.com, Airbnb và các kênh được tài khoản Channex hỗ trợ.')}
-          </p>
-        </div>
         <div className="channex-actions">
           <button
             type="button"

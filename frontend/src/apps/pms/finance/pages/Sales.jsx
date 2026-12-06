@@ -291,11 +291,7 @@ export default function Sales() {
   }
   return (
     <div className="pms-domain-page">
-      <div className="domain-toolbar">
-        <div>
-          <h1>{labelUi('Quản lý bán hàng')}</h1>
-          <p>{labelUi('Hóa đơn dịch vụ, minibar và đền bù ngoài tiền phòng')}</p>
-        </div>
+      <div className="domain-toolbar domain-toolbar--actions">
         {editing ? (
           <button
             disabled={busy}

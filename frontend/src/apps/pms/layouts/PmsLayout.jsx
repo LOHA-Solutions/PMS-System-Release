@@ -1,41 +1,14 @@
 import { formatDateTime } from '../../../shared/lib/date.js'
-import { t as tUi, tr as labelUi, useI18n } from '../../../shared/i18n/useI18n.js'
-import { getIntlLocale } from '../../../shared/i18n/store.js'
+import { t as tUi, useI18n } from '../../../shared/i18n/useI18n.js'
 import { useEffect, useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
-import { RefreshCw } from 'lucide-react'
 import { usePms } from '../data/usePms'
 import Sidebar from '../components/Sidebar'
 import Header from '../components/Header'
 import RequestActivity from '../../../shared/components/RequestActivity'
-import { watchWorkspace, workspaceAge } from '../data/workspaceSync'
+import { watchWorkspace } from '../data/workspaceSync'
 import './PmsLayout.css'
 import '../components/PmsControls.css'
-
-export function WorkspaceUpdatedAt({ stamp, timezone }) {
-  useI18n()
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60000)
-    return () => clearInterval(timer)
-  }, [])
-  const age = workspaceAge(stamp, now)
-  if (age.state === 'unknown') return <span>{tUi('system.manualRefresh')}</span>
-  return (
-    <span>
-      <time dateTime={stamp}>
-        {tUi('system.lastUpdated', { time: formatDateTime(stamp, timezone) })}
-      </time>
-      {' · '}
-      {age.state === 'future'
-        ? labelUi('Thời điểm cập nhật nằm ở tương lai; kiểm tra đồng hồ thiết bị.')
-        : new Intl.RelativeTimeFormat(getIntlLocale(), { numeric: 'auto' }).format(
-            age.value,
-            age.unit,
-          )}
-    </span>
-  )
-}
 
 export default function PmsLayout() {
   useI18n()
@@ -56,13 +29,15 @@ export default function PmsLayout() {
     workspaceRevision,
     workspaceSyncError,
     writeReceipt,
-    lastSyncedAt,
     refreshWorkspace,
   } = usePms()
   const { pathname } = useLocation()
   const menuRef = useRef(null)
   const syncControl = useRef(null),
     syncState = useRef(null)
+  const refreshInFlight = useRef(false)
+  const unsyncedWrite =
+    writeReceipt && writeReceipt.tenantId === tenantId && !writeReceipt.synchronized
   const refreshKey = JSON.stringify([tenantId, authGeneration, pathname, workspaceRevision])
   useEffect(() => {
     syncState.current = { workspaceLoading, pendingRequests, accessDialog }
@@ -84,13 +59,15 @@ export default function PmsLayout() {
   useEffect(() => {
     syncControl.current?.resetDrafts()
   }, [workspaceRevision])
-  async function reloadWorkspace() {
-    if (refreshing) return
+  async function retryWorkspace() {
+    if (refreshInFlight.current) return
+    refreshInFlight.current = true
     setRefreshing(true)
     setBlockedRefresh(null)
     try {
       if ((await syncControl.current?.refresh()) === false) setBlockedRefresh(refreshKey)
     } finally {
+      refreshInFlight.current = false
       setRefreshing(false)
     }
   }
@@ -137,39 +114,35 @@ export default function PmsLayout() {
                 {storageWarning}
               </p>
             )}
-            <div className="pms-workspace-refresh">
-              <WorkspaceUpdatedAt
-                key={JSON.stringify([tenantId, authGeneration, lastSyncedAt])}
-                stamp={lastSyncedAt}
-                timezone={settings.timezone}
-              />
-              <button
-                type="button"
-                disabled={!tenantId || refreshing || workspaceLoading || pendingRequests.writes > 0}
-                onClick={reloadWorkspace}
-              >
-                <RefreshCw size={16} aria-hidden="true" />
-                {refreshing ? tUi('common.loading') : tUi('system.reloadData')}
-              </button>
-            </div>
-            {blockedRefresh === refreshKey && (
-              <p className="pms-shell-notice" role="status">
-                {tUi('system.refreshBlocked')}
-              </p>
-            )}
-            {writeReceipt?.tenantId === tenantId && !writeReceipt.synchronized ? (
-              <p className="pms-shell-notice" role="status">
-                {tUi(
-                  writeReceipt.id ? 'system.writeSavedPendingWithId' : 'system.writeSavedPending',
-                  { id: writeReceipt.id },
+            {(unsyncedWrite || workspaceSyncError) && (
+              <div className="pms-shell-notice pms-sync-notice">
+                <span role="status">
+                  {unsyncedWrite
+                    ? tUi(
+                        writeReceipt.id
+                          ? 'system.writeSavedPendingWithId'
+                          : 'system.writeSavedPending',
+                        { id: writeReceipt.id },
+                      )
+                    : tUi('system.syncError')}
+                </span>
+                {workspaceSyncError && (
+                  <button
+                    type="button"
+                    disabled={
+                      !tenantId || refreshing || workspaceLoading || pendingRequests.writes > 0
+                    }
+                    onClick={retryWorkspace}
+                  >
+                    {refreshing ? tUi('common.loading') : tUi('common.retry')}
+                  </button>
                 )}
-              </p>
-            ) : (
-              workspaceSyncError && (
-                <p className="pms-shell-notice" role="status">
-                  {tUi('system.syncError')}
-                </p>
-              )
+                {workspaceSyncError && blockedRefresh === refreshKey && (
+                  <span className="pms-sync-blocked" role="status">
+                    {tUi('system.refreshBlocked')}
+                  </span>
+                )}
+              </div>
             )}
             {tenant && tenant.status?.toUpperCase() !== 'ACTIVE' && (
               <p className="pms-shell-notice" role="status">

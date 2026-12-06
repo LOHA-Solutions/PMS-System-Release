@@ -105,10 +105,11 @@ export default function Header({ onOpenNavigation }) {
         </button>
         <Building2 className="pms-context-icon" size={20} aria-hidden="true" />
         <div className="pms-topbar-hotel">
-          <label htmlFor="pms-topbar-hotel-select">{tUi('header.workspace')}</label>
+          <label className="visually-hidden" htmlFor="pms-topbar-hotel-select">
+            {tUi('nav.selectHotel')}
+          </label>
           <select
             id="pms-topbar-hotel-select"
-            aria-label={tUi('nav.selectHotel')}
             value={tenant?.id || ''}
             onChange={(e) => selectTenant(e.target.value)}
             disabled={!hotels.length}

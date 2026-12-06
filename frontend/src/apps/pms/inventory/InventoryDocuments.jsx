@@ -433,7 +433,6 @@ function DocumentForm({ kind, masters, pms, initialWarehouseId, close, saved }) 
     <LegacyOverlay title={dialogTitle(kind)} onClose={allowClose}>
       <section className="inventory-dialog">
         <div className="domain-toolbar">
-          <h2>{dialogTitle(kind)}</h2>
           <button
             type="button"
             aria-label={labelUi('Đóng phiếu kho')}
@@ -743,7 +742,6 @@ function DocumentDetail({ id, pms, close, changed }) {
     >
       <section className="inventory-dialog">
         <div className="domain-toolbar">
-          <h2>{labelUi('Chi tiết phiếu kho')}</h2>
           <button
             type="button"
             aria-label={labelUi('Đóng chi tiết phiếu')}
@@ -998,7 +996,6 @@ function DocumentWorkspace({ kind, pms, embedded, onChanged, contextWarehouseId 
   const rows = documents.data?.documents || []
   const pagination = documents.data?.pagination
   const canWrite = kind !== 'all' && pms.access('inventory.write').allowed
-  const Heading = embedded ? 'h2' : 'h1'
   const openingLocked = kind === 'opening' && masters.data?.openingLocked
   function filter(field, value) {
     if (field === 'warehouseId') setWarehouseFilter({ context: warehouseContext, id: value })
@@ -1024,17 +1021,7 @@ function DocumentWorkspace({ kind, pms, embedded, onChanged, contextWarehouseId 
   }
   return (
     <div className="pms-domain-page pms-inventory">
-      <header className="domain-toolbar">
-        <div>
-          <Heading>{INVENTORY_KINDS[kind]}</Heading>
-          <p>
-            {kind === 'count'
-              ? labelUi('Đối chiếu số lượng thực tế với tồn kho và ghi chênh lệch.')
-              : kind === 'opening'
-                ? labelUi('Thiết lập số lượng và giá vốn ban đầu trước khi bắt đầu vận hành kho.')
-                : labelUi('Ghi sổ và tra cứu lịch sử hàng hóa trong khách sạn.')}
-          </p>
-        </div>
+      <header className="domain-toolbar domain-toolbar--actions">
         <div className="inventory-toolbar-actions">
           <button type="button" className="inventory-icon-button" onClick={refresh}>
             <RefreshCw size={16} aria-hidden="true" /> {tUi('common.reload')}

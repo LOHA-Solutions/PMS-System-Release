@@ -127,17 +127,6 @@ function DashboardOverview() {
 
   return (
     <div className="manager-page dashboard-page">
-      <div className="manager-page-heading dashboard-heading">
-        <div>
-          <p className="manager-eyebrow">{labelUi('Không gian điều hành')}</p>
-          <h2>{tUi('manager.overview')}</h2>
-          <p>{labelUi('Theo dõi khách sạn, gói dịch vụ và thanh toán phần mềm.')}</p>
-        </div>
-        <Link to="/manager/billing" className="manager-button manager-button-primary">
-          {labelUi('Quản lý thanh toán')} <ArrowUpRight size={16} aria-hidden="true" />
-        </Link>
-      </div>
-
       <OperationsPanel />
 
       <form className="manager-panel dashboard-date-filters" onSubmit={applyRange}>

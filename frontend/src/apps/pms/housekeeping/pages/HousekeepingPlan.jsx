@@ -417,7 +417,6 @@ function PlanWorkspace({ pms }) {
     >
       <header className="hk-plan-heading">
         <div>
-          <span className="hk-plan-kicker">{tUi('nav.housekeeping')}</span>
           <h1>{tUi('nav.housekeepingPlan')}</h1>
           <p>{canManage ? tUi('hk.planIntro') : tUi('hk.ownPlanIntro')}</p>
         </div>

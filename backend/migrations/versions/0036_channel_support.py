@@ -31,8 +31,7 @@ def upgrade():
     for table in CATALOG_TABLES:
         op.execute(f'CREATE POLICY channel_support ON "{table}" FOR SELECT USING ({SUPPORT})')
     audit = f"({SUPPORT} AND (event LIKE 'channel.%' OR event LIKE 'channex.%'))"
-    op.execute(f'CREATE POLICY channel_support ON audit_logs '
-               f'USING ({audit}) WITH CHECK ({audit})')
+    op.execute(f"CREATE POLICY channel_support ON audit_logs USING ({audit}) WITH CHECK ({audit})")
 
 
 def downgrade():

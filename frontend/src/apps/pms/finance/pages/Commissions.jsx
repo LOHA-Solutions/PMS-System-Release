@@ -286,15 +286,7 @@ function CommissionPage({ pms }) {
 
   return (
     <div className="pms-domain-page">
-      <header className="domain-toolbar">
-        <div>
-          <h1>{labelUi('Hoa hồng nguồn đặt phòng')}</h1>
-          <p>
-            {labelUi(
-              'Chốt hoa hồng khi khách đã trả phòng, theo dõi khoản còn phải chi và phiếu chi.',
-            )}
-          </p>
-        </div>
+      <header className="domain-toolbar domain-toolbar--actions">
         <button
           type="button"
           disabled={loading || busy}

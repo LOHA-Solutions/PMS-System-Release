@@ -1,4 +1,4 @@
-.pms-dashboard {
+﻿.pms-dashboard {
   --dashboard-soft: #f3f7fa;
   --dashboard-lime: #def09f;
   display: grid;
@@ -6,36 +6,6 @@
   min-width: 0;
   color: var(--text-primary, #122b44);
   font-family: inherit;
-}
-.pms-dashboard .pms-dashboard-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-.pms-dashboard .pms-dashboard-eyebrow {
-  margin: 0 0 6px;
-  color: var(--accent-primary, #086ab4);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-}
-.pms-dashboard h1 {
-  margin: 0;
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 1.3;
-  letter-spacing: -0.6px;
-}
-.pms-dashboard .pms-dashboard-subtitle {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 8px 0 0;
-  color: var(--text-secondary, #5d7080);
-  font-size: 13px;
 }
 .pms-dashboard .pms-dashboard-error {
   display: flex;
@@ -159,6 +129,11 @@
   display: grid;
   grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr);
   gap: 16px;
+}
+/* Bố cục theo vai trò: chỉ một khối thì chiếm trọn chiều ngang. */
+.pms-dashboard .pms-dashboard-overview.is-single,
+.pms-dashboard .pms-dashboard-bookings.is-single {
+  grid-template-columns: minmax(0, 1fr);
 }
 .pms-dashboard .pms-dashboard-panel {
   min-width: 0;
