@@ -13,6 +13,30 @@ export async function loadPublicPlans(signal) {
   return response.json();
 }
 
+export async function sendPublicContact(body) {
+  const response = await fetch(`${apiBase}/api/public/contact`, {
+    method: 'POST',
+    credentials: 'omit',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = new Error(
+      result?.error?.message || 'Không gửi được lời nhắn. Vui lòng thử lại.',
+    );
+    Object.assign(error, {
+      status: response.status,
+      code: result?.error?.code,
+    });
+    throw error;
+  }
+  return result;
+}
+
 export function money(value, currency = 'VND') {
   const match = String(value ?? 0).match(/^(-?)(\d+)(?:\.(\d{0,4}))?$/);
   if (!match)
