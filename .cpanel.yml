@@ -1,6 +1,0 @@
----
-deployment:
-  tasks:
-    - export DEPLOYPATH=/home/cpaneluser/public_html/
-    - /bin/mkdir -p "$DEPLOYPATH"
-    - /bin/cp -R landingpage/dist/. "$DEPLOYPATH"
