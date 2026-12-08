@@ -921,6 +921,13 @@ export function PmsProvider({ children }) {
   )
   const listPlans = useCallback(() => requestSystem('/api/plans'), [requestSystem])
   const listSystemUsers = useCallback(() => requestSystem('/api/users'), [requestSystem])
+  const getSystemAudit = useCallback(
+    (page = 1, event = '') =>
+      requestSystem(
+        '/api/audit?' + new URLSearchParams({ page, pageSize: 50, ...(event && { event }) }),
+      ),
+    [requestSystem],
+  )
   const saveSystemUser = useCallback(
     async ({ id, ...input }) => {
       const result = await requestSystem('/api/users' + (id ? '/' + enc(id) : ''), {
@@ -1238,6 +1245,7 @@ export function PmsProvider({ children }) {
     saveTenantSubscription,
     getSubscriptionHistory,
     listSystemUsers,
+    getSystemAudit,
     saveSystemUser,
     getManagerFeatures,
     setGlobalFeature,

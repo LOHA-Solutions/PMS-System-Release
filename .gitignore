@@ -45,6 +45,13 @@ htmlcov/
 *.sql.zip
 *.log
 logs/
+# Manager audit UI source shares its directory name with runtime logs.
+!frontend/src/apps/manager/logs/
+frontend/src/apps/manager/logs/*
+!frontend/src/apps/manager/logs/pages/
+frontend/src/apps/manager/logs/pages/*
+!frontend/src/apps/manager/logs/pages/AdminLogs.jsx
+!frontend/src/apps/manager/logs/pages/AdminLogs.css
 uploads/
 npm-debug.log*
 yarn-debug.log*

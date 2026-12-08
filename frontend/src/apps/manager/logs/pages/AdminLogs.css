@@ -1,0 +1,46 @@
+.admin-logs {
+  display: grid;
+  gap: 20px;
+}
+
+.admin-logs-filters,
+.admin-logs-pagination {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.admin-logs-filters label {
+  display: grid;
+  gap: 6px;
+}
+
+.admin-logs-filters input {
+  max-width: 100%;
+  min-height: 44px;
+  padding: 10px;
+  border: 1px solid var(--manager-line);
+  border-radius: 8px;
+  background: var(--manager-surface);
+  color: var(--manager-ink);
+}
+
+.admin-logs-pagination {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.admin-logs td {
+  overflow-wrap: anywhere;
+}
+
+.admin-logs summary {
+  cursor: pointer;
+}
+
+.admin-logs pre {
+  max-width: 400px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
