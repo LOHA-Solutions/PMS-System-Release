@@ -742,6 +742,7 @@
   "errors.serverTitle": "Could not process the request",
   "errors.serverDescription": "LOHA could not complete this request. Try again or return to your workspace.",
   "errors.invalidResponse": "The system response could not be confirmed. Reload the data to check the result before retrying.",
+  "errors.serviceUnavailable": "Unable to connect to the system. Please try again later.",
   "errors.unavailableTitle": "Service temporarily unavailable",
   "errors.unavailableDescription": "Could not connect to the system. Check your network and try again in a few minutes.",
   "errors.brand": "A SPACE FOR HOSPITALITY",

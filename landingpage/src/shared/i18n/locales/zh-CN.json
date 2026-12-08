@@ -742,6 +742,7 @@
   "errors.serverTitle": "处理请求时出错",
   "errors.serverDescription": "LOHA 暂时无法完成此请求。请重试或返回工作台。",
   "errors.invalidResponse": "暂时无法确认系统响应。请重新加载数据，核对结果后再重试。",
+  "errors.serviceUnavailable": "暂时无法连接系统，请稍后重试。",
   "errors.unavailableTitle": "服务暂时不可用",
   "errors.unavailableDescription": "无法连接系统。请检查网络并稍后重试。",
   "errors.brand": "用心待客的空间",

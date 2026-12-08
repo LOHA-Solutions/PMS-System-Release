@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react'
+import React, { Suspense, useEffect } from 'react'
 import {
   createBrowserRouter,
   createRoutesFromElements,
@@ -21,6 +21,7 @@ import { homePath } from '../apps/pms/data/roleProfiles'
 import { lazyRoute } from '../shared/lib/lazyRoute.js'
 import LohaLoading from '../shared/components/LohaLoading'
 import { t, useI18n } from '../shared/i18n/useI18n.js'
+import { loginEntryUrl } from '../shared/config/urls.js'
 
 // ==========================================
 // THƯ MỤC LAYOUTS
@@ -95,6 +96,15 @@ const AdminProfile = lazyRoute(() => import('../apps/manager/profile/pages/Admin
  * - Nhánh `/` dành cho Marketing Site.
  * - Nhánh `/id/` mô phỏng Subdomain cho App (id.domain).
  */
+function LoginEntry() {
+  const { search } = useLocation()
+  const target = loginEntryUrl(window.location.origin, search)
+  useEffect(() => {
+    if (target) window.location.replace(target)
+  }, [target])
+  return target ? <LohaLoading message={t('auth.checking')} /> : <Login />
+}
+
 function RoleHomeRedirect() {
   const { role } = usePms()
   return <Navigate to={homePath(role)} replace />
@@ -157,7 +167,7 @@ export const appRoutes = createRoutesFromElements(
     --------------------------------------------------------- */}
     <Route path="/id" element={<AuthLayout />}>
       <Route element={<RouteContent />}>
-        <Route path="login" element={<Login />} />
+        <Route path="login" element={<LoginEntry />} />
       </Route>
     </Route>
 

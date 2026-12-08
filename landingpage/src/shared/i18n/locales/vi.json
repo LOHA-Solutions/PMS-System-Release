@@ -742,6 +742,7 @@
   "errors.serverTitle": "Có lỗi khi xử lý yêu cầu",
   "errors.serverDescription": "LOHA chưa thể hoàn tất yêu cầu này. Bạn có thể thử lại hoặc quay về không gian làm việc.",
   "errors.invalidResponse": "Chưa thể xác nhận phản hồi từ hệ thống. Tải lại dữ liệu để kiểm tra kết quả trước khi thử lại.",
+  "errors.serviceUnavailable": "Chưa thể kết nối hệ thống. Vui lòng thử lại sau.",
   "errors.unavailableTitle": "Dịch vụ tạm thời gián đoạn",
   "errors.unavailableDescription": "Chưa thể kết nối với hệ thống. Kiểm tra kết nối mạng và thử lại sau ít phút.",
   "errors.brand": "KHÔNG GIAN HIẾU KHÁCH",

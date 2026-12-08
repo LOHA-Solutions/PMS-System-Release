@@ -1,40 +1,15 @@
 import { getIntlLocale } from '../i18n/store.js';
-
-const apiBase = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+import { requestApi } from './apiClient.js';
 
 export async function loadPublicPlans(signal) {
-  const response = await fetch(`${apiBase}/api/public/plans`, {
-    signal,
-    credentials: 'omit',
-    headers: { Accept: 'application/json' },
-  });
-  if (!response.ok)
-    throw new Error('Không tải được bảng giá. Vui lòng thử lại.');
-  return response.json();
+  return requestApi('/api/public/plans', { signal });
 }
 
 export async function sendPublicContact(body) {
-  const response = await fetch(`${apiBase}/api/public/contact`, {
+  return requestApi('/api/public/contact', {
     method: 'POST',
-    credentials: 'omit',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
+    body,
   });
-  const result = await response.json().catch(() => null);
-  if (!response.ok) {
-    const error = new Error(
-      result?.error?.message || 'Không gửi được lời nhắn. Vui lòng thử lại.',
-    );
-    Object.assign(error, {
-      status: response.status,
-      code: result?.error?.code,
-    });
-    throw error;
-  }
-  return result;
 }
 
 export function money(value, currency = 'VND') {

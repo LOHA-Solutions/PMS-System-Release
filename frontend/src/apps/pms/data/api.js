@@ -1,5 +1,6 @@
 import { getLocale } from '../../../shared/i18n/store.js'
 import { translate, translateApiMessage } from '../../../shared/i18n/core.js'
+import { apiBaseUrl } from '../../../shared/config/urls.js'
 
 export function localizeApiPayload(value, locale = getLocale()) {
   if (
@@ -301,11 +302,7 @@ export function createIntentJournal(storage) {
     },
   }
 }
-export function createApiClient(
-  fetcher = globalThis.fetch,
-  baseUrl = import.meta.env?.VITE_API_BASE_URL || '',
-  onPendingChange,
-) {
+export function createApiClient(fetcher = globalThis.fetch, baseUrl = apiBaseUrl, onPendingChange) {
   let csrfToken = null
   const pending = { reads: 0, writes: 0 }
   return {
