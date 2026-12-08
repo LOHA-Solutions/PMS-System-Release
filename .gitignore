@@ -15,7 +15,6 @@ service-account*.json
 
 # Dependencies, build output and caches
 node_modules/
-dist/
 dist-ssr/
 build/
 .vite/
