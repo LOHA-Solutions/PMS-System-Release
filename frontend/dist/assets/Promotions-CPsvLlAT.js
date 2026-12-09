@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-C6hltaR6.js";import{t}from"./PricingManagement-XRoVGdp6.js";var n=e();function r(){return(0,n.jsx)(t,{catalog:`promotions`})}export{r as default};

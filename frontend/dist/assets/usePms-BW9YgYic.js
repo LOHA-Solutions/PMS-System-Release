@@ -1,0 +1,1 @@
+import{d as e,m as t}from"./jsx-runtime-C6hltaR6.js";var n=t(e(),1),r=(0,n.createContext)(null),i=()=>(0,n.useContext)(r);export{i as n,r as t};

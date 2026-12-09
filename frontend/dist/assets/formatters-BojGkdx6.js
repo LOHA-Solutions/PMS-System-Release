@@ -1,0 +1,1 @@
+import{n as e}from"./date-HXcRQA5c.js";function t(t){return e(t).slice(0,5)}export{t};

@@ -1,0 +1,1 @@
+var e={all:`Lịch sử biến động kho`,opening:`Tồn đầu kỳ`,receipt:`Phiếu nhập kho`,issue:`Phiếu xuất kho`,transfer:`Phiếu chuyển kho`,count:`Phiếu kiểm kê`,reversal:`Phiếu đảo kho`,pos_issue:`Xuất kho POS`,pos_return:`Hoàn kho POS`},t=e=>String(e??`0`).replace(/\.(\d*?)0+$/,(e,t)=>t?`.${t}`:``);export{t as n,e as t};

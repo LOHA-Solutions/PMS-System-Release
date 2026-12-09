@@ -1,0 +1,1 @@
+var e=String.raw`(?=(?:[^0-9]*[0-9]){7,15}[^0-9]*$)[+]?[0-9 .\(\)\-]+`,t=RegExp(`^(?:${e})$`,`u`);function n(e){return typeof e==`string`&&(!e.trim()||t.test(e.trim()))}function r(e){if(!n(e))throw Error(`Số điện thoại cần từ 7 đến 15 chữ số, chỉ cho phép dấu + ở đầu và dấu cách, chấm, gạch ngang, ngoặc đơn.`);return e.trim()}export{r as n,e as r,n as t};
