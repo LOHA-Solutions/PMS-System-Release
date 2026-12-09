@@ -9,7 +9,7 @@ export const apiUrl = (path) => `${apiBaseUrl}${path}`;
 
 const pmsBase = (
   import.meta.env?.VITE_PMS_URL?.trim() ||
-  (import.meta.env?.DEV ? 'http://127.0.0.1:5173' : 'https://id.example.com')
+  (import.meta.env?.DEV ? 'http://127.0.0.1:5173' : 'https://id.lohapms.com')
 )
   .trim()
   .replace(/\/+$/, '');
