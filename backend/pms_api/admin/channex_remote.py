@@ -348,6 +348,9 @@ class RemotePropertiesView(CommonMethodView):
 
 
 def property_input():
+    from ..channels.access import require_channel_csrf
+
+    require_channel_csrf()
     query_values(set())
     data = payload()
     required = {"accountId", "name", "currency", "timezone"}
@@ -455,11 +458,15 @@ class RemoteCatalogView(CommonMethodView):
                 value["currency"],
                 remote_view=True,
             )
-            mapped = {
-                row.remote_room_type_id for row in property_mappings(environment, value["id"])
-            }
+            mappings = property_mappings(environment, value["id"])
+            mapped = {row.remote_room_type_id for row in mappings}
             for room in catalog["roomTypes"]:
                 room["mapped"] = room["id"] in mapped
+            for plan in catalog["ratePlans"]:
+                plan["pricingEditable"] = plan["editable"] and plan["supported"] and any(
+                    row.remote_rate_plan_id == plan["id"] and row.active and not row.pause_requested
+                    for row in mappings
+                )
             return {"environment": environment, "property": value, **catalog}
         except ProviderError as error:
             provider_error(error)
@@ -490,6 +497,9 @@ def lock_linked_property(environment, property_id):
 
 
 def mutation_input(fields):
+    from ..channels.access import require_channel_csrf
+
+    require_channel_csrf()
     query_values(set())
     data = payload()
     if set(data) != {"accountId", "name", *fields}:

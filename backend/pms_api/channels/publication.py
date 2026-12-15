@@ -55,7 +55,11 @@ def recover_publications(tenant_id):
     for job in stranded:
         loading = job.kind == "load_bookings"
         job.error_code = "channel_load_interrupted" if loading else "channel_publish_interrupted"
-        job.status = "failed" if loading or job.attempts >= 5 else "queued"
+        job.status = (
+            "failed"
+            if loading or job.payload.get("manualImmediate") or job.attempts >= 5
+            else "queued"
+        )
         job.completed_at = utcnow() if job.status == "failed" else None
     if stranded:
         db.session.commit()
@@ -84,9 +88,13 @@ class CachedCatalog:
         return self.values[resource]
 
 
-def stage_ari(client, availability, restrictions):
+def stage_ari(client, availability, restrictions, on_accepted=None, before_send=None):
     # Close room inventory first: derived plans need not inherit parent stop-sell.
-    client.push_availability([{**row, "availability": 0} for row in availability])
+    if before_send:
+        before_send()
+    response = client.push_availability([{**row, "availability": 0} for row in availability])
+    if on_accepted:
+        on_accepted("close_inventory", response)
     dates = [row["date"] for row in restrictions]
     closed = client.availability(restrictions[0]["property_id"], min(dates), max(dates))
     for row in availability:
@@ -94,7 +102,11 @@ def stage_ari(client, availability, restrictions):
         count = room.get(row["date"]) if isinstance(room, dict) else None
         if type(count) is not int or count != 0:
             raise ProviderError("channel_inventory_unverified", retryable=True)
-    client.push_restrictions(restrictions)
+    if before_send:
+        before_send()
+    response = client.push_restrictions(restrictions)
+    if on_accepted:
+        on_accepted("rates", response)
     stored = client.restrictions(restrictions[0]["property_id"], min(dates), max(dates))
     for expected in restrictions:
         plan = stored.get(expected["rate_plan_id"], {}) if isinstance(stored, dict) else {}
@@ -102,7 +114,11 @@ def stage_ari(client, availability, restrictions):
         try:
             verified = (
                 isinstance(actual, dict)
-                and actual.get("stop_sell") is expected["stop_sell"]
+                and all(
+                    type(actual.get(key)) is type(value) and actual[key] == value
+                    for key, value in expected.items()
+                    if key not in {"property_id", "rate_plan_id", "date", "rate"}
+                )
                 and (
                     "rate" not in expected
                     or (
@@ -116,6 +132,47 @@ def stage_ari(client, availability, restrictions):
             verified = False
         if not verified:
             raise ProviderError("channel_rate_unverified", retryable=True)
+
+
+def ensure_queue_running(tenant_id, *, release=True):
+    from types import SimpleNamespace
+
+    from .queue_policy import blocked
+
+    if release:
+        set_context(tenant_id=tenant_id)
+    state = db.session.scalar(
+        select(ChannelConnection.onboarding_state).where(ChannelConnection.tenant_id == tenant_id)
+    )
+    reason = blocked(SimpleNamespace(onboarding_state=state or {}), "push_ari")
+    if release:
+        db.session.rollback()
+    if reason:
+        raise ProviderError("channel_queue_paused", retryable=True)
+
+
+def remember_provider_tasks(tenant_id, job_id, attempt, stage, response, *, commit=True):
+    from .ari_receipts import public_tasks, task_ids
+
+    try:
+        identifiers = task_ids(response)
+    except (ValueError, TypeError):
+        raise ProviderError("provider_invalid_response") from None
+    if not identifiers:
+        return
+    if commit:
+        set_context(tenant_id=tenant_id)
+    job = db.session.get(ChannelJob, job_id)
+    if job is None or job.status != "processing" or job.attempts != attempt:
+        raise ProviderError("channel_job_changed")
+    existing = public_tasks(job.payload)
+    for identifier in identifiers:
+        value = {"stage": stage, "taskId": identifier, "attempt": attempt}
+        if value not in existing:
+            existing.append(value)
+    job.payload = {**job.payload, "providerTasks": existing[-1000:]}
+    if commit:
+        db.session.commit()
 
 
 def publish_ari(tenant_id, job, connection, client):
@@ -164,7 +221,15 @@ def publish_ari(tenant_id, job, connection, client):
     connection.ari_available_at = utcnow() + timedelta(seconds=60)
     db.session.commit()
 
-    stage_ari(client, availability, restrictions)
+    stage_ari(
+        client,
+        availability,
+        restrictions,
+        lambda stage, response: remember_provider_tasks(
+            tenant_id, job_id, attempt, stage, response
+        ),
+        before_send=lambda: ensure_queue_running(tenant_id),
+    )
     catalogs = CachedCatalog(
         {
             resource: client.catalog(resource, property_id)
@@ -193,6 +258,23 @@ def publish_ari(tenant_id, job, connection, client):
         raise ProviderError("channel_bookings_pending", retryable=True)
     # Keep the mutation lock for the final open so a booking cannot overtake it.
     if any(row["availability"] > 0 for row in availability):
-        client.push_availability(availability)
+        ensure_queue_running(tenant_id, release=False)
+        response = client.push_availability(availability)
+        remember_provider_tasks(
+            tenant_id, job_id, attempt, "open_inventory", response, commit=False
+        )
+    from .workflow import ari_digest
+
+    # Only a completed publication gets a receipt; published_ranges is a safety
+    # footprint recorded BEFORE I/O and cannot prove that ARI was accepted.
+    job.payload = {
+        **job.payload,
+        "acceptedAri": {
+            "digest": ari_digest(availability, restrictions),
+            "environment": connection.environment,
+            "propertyId": property_id,
+            "revision": connection.inventory_revision,
+        },
+    }
     g.user = db.session.get(User, actor_id)
     return job, connection

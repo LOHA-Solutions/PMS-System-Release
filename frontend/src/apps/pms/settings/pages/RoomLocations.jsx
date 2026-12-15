@@ -1,3 +1,4 @@
+import FormDialog from '../../components/FormDialog.jsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, BedDouble, Check, MapPin, Pencil, Save, Search, X } from 'lucide-react'
@@ -112,7 +113,7 @@ export default function RoomLocations() {
       )}
 
       {draft && (
-        <form className="room-locations-editor" onSubmit={save} data-workspace-draft>
+        <FormDialog title="Vị trí phòng" busy={busy} error={error} onClose={cancel}><form className="room-locations-editor" onSubmit={save} data-workspace-draft>
           <fieldset disabled={busy}>
             <div className="room-locations-editor-heading">
               <h3>
@@ -170,7 +171,7 @@ export default function RoomLocations() {
               </div>
             </div>
           </fieldset>
-        </form>
+        </form></FormDialog>
       )}
 
       <div className="room-locations-toolbar">

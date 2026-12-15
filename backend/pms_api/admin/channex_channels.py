@@ -15,9 +15,18 @@ from sqlalchemy import text
 
 from common import CommonMethodView
 
+from ..channels.access import require_channel_csrf
 from ..channels.client import BASES, ProviderError, remote_id
 from ..channels.onboarding import invalidate_linked_inventory
 from ..channels.service import catalog_values
+from ..channels.workflow import (
+    WORKFLOW_ACTIONS,
+    activate_booking,
+    is_booking,
+    mapping_coverage,
+    workflow_action,
+    workflow_readiness,
+)
 from ..extensions import db
 from ..security import ApiError, audit, payload, require_system
 from .channex_insights import channel_json, provider_text
@@ -404,6 +413,7 @@ def mappings_input(changes, fields, options, stored=None):
 
 
 def mutation_data(allowed, required):
+    require_channel_csrf()
     query_values(set())
     data = payload()
     if set(data) - allowed or not required <= set(data):
@@ -611,9 +621,23 @@ class ChannelActionView(CommonMethodView):
     @require_system()
     def dispatch_request(property_id, channel_id, action=None):
         deleting = request.method == "DELETE"
-        if not deleting and action not in {"readiness", "activate", "deactivate", "load_bookings"}:
+        if (
+            not deleting
+            and action
+            not in {"readiness", "activate", "deactivate", "load_bookings"} | WORKFLOW_ACTIONS
+        ):
             invalid()
-        data = mutation_data({"accountId", "revision", "confirm"}, {"accountId", "revision"})
+        data = mutation_data(
+            {"accountId", "revision", "confirm"}
+            | (
+                {"start", "end"}
+                if action == "seed_ari"
+                else {"stateLength"}
+                if action == "prepare_property"
+                else set()
+            ),
+            {"accountId", "revision"},
+        )
         if (deleting or action != "readiness") and data.get("confirm") is not True:
             raise ApiError(
                 422,
@@ -751,11 +775,28 @@ def save_channel(environment, client, prop, data, channel_id=None):
                             "Gỡ các ghép nối trước khi đổi thông tin tài khoản hoặc mã khách sạn OTA.",
                         )
             identifier = input_id(channel_id)
+            invalid_mapping = False
             if {"settings", "mappings"} & set(data):
+                if attrs["channel"].lower() == "bookingcom":
+                    candidate = {
+                        "id": entity["id"],
+                        "attributes": {
+                            **attrs,
+                            "settings": values.get("settings", attrs["settings"]),
+                            "rate_plans": values.get("rate_plans", attrs["rate_plans"]),
+                        },
+                    }
+                    invalid_mapping = bool(mapping_coverage(client, prop, candidate)["invalid"])
                 invalidate_linked_inventory(environment, prop["id"])
             # Reject external edits made while the adapter and rate catalogs were loading.
             current = verify_channel(client, identifier, prop["id"], mutable=True)
             check_revision(client, current, data["revision"])
+            if invalid_mapping:
+                raise ApiError(
+                    422,
+                    "channel_mapping_invalid",
+                    "Ghép nối phòng/gói giá hoặc occupancy không đúng cấu trúc OTA.",
+                )
             result = client._request(
                 "PUT", f"/channels/{identifier}", {"channel": values}, allow_async=True
             )
@@ -781,6 +822,13 @@ def save_channel(environment, client, prop, data, channel_id=None):
                 "settings": settings_input(data["settings"], adapter["fields"]),
                 "rate_plans": mappings_input(data["mappings"], adapter["mappingFields"], options),
             }
+            if adapter["code"].lower() == "bookingcom":
+                if mapping_coverage(client, prop, {"attributes": values})["invalid"]:
+                    raise ApiError(
+                        422,
+                        "channel_mapping_invalid",
+                        "Ghép nối phòng/gói giá hoặc occupancy không đúng cấu trúc OTA.",
+                    )
             invalidate_linked_inventory(environment, prop["id"])
             result = client._request("POST", "/channels", {"channel": values}, allow_async=True)
             identifier = None
@@ -820,7 +868,18 @@ def channel_action(environment, client, prop, data, channel_id, action=None):
         check_revision(client, entity, data["revision"])
         identifier, attrs = entity["id"], entity["attributes"]
         if action == "readiness":
-            return readiness(client, identifier)
+            provider = readiness(client, identifier)
+            return (
+                workflow_readiness(environment, client, prop, entity, provider)
+                if is_booking(entity)
+                else provider
+            )
+        if action in WORKFLOW_ACTIONS:
+            if not is_booking(entity):
+                invalid()
+            return workflow_action(
+                environment, client, prop, entity, action, readiness(client, identifier), data
+            )
         if action == "load_bookings":
             from ..channels.onboarding import request_existing_bookings
 
@@ -843,6 +902,8 @@ def channel_action(environment, client, prop, data, channel_id, action=None):
             )
             return {"deleted": True}
         if action == "activate":
+            if is_booking(entity):
+                return activate_booking(environment, client, prop, entity, data)
             if not readiness(client, identifier)["ready"]:
                 raise ApiError(
                     409,

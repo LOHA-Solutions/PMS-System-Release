@@ -198,10 +198,15 @@ def get_room_type(tenant_id, type_id, *, lock=False):
     return value
 
 
-def room_json(room):
+def room_json(room, details=None):
+    from .room_details import ROOM_DETAILS, metadata
+
+    if details is None:
+        details = metadata(room.tenant_id, ROOM_DETAILS, room.id)
     return {
         "id": room.number,
         "uuid": room.id,
+        "name": details.get("name", ""),
         "typeId": room.room_type_id,
         "floor": room.floor,
         "area": room.area,
@@ -210,13 +215,24 @@ def room_json(room):
     }
 
 
-def type_json(room_type):
+def type_json(room_type, details=None):
+    from .room_details import TYPE_DETAILS, metadata
+
+    if details is None:
+        details = metadata(room_type.tenant_id, TYPE_DETAILS, room_type.id)
     return {
         "id": room_type.id,
         "code": room_type.code,
         "name": room_type.name,
+        "description": details.get("description", ""),
+        "amenities": details.get("amenities", []),
+        "images": details.get("images", []),
         "price": str(room_type.base_price),
         "capacity": room_type.capacity,
+        "adults": room_type.capacity,
+        "children": 0,
+        # "adults": room_type.capacity - room_type.child_capacity,
+        # "children": room_type.child_capacity,
         "floor": room_type.floor,
         "bedTypeId": room_type.bed_type_id,
         "active": room_type.active,
@@ -254,24 +270,34 @@ def block_json(block):
 
 
 def catalog_snapshot(tenant_id):
+    from .room_details import PRIVATE_CATALOGS, ROOM_DETAILS, TYPE_DETAILS
+
     tenant = db.session.get(Tenant, tenant_id)
+    all_masters = list(
+        db.session.scalars(
+            select(Master).where(Master.tenant_id == tenant_id).order_by(Master.name)
+        )
+    )
+    presentation = {
+        (row.catalog, row.name): row.data for row in all_masters if row.catalog in PRIVATE_CATALOGS
+    }
     masters = {name: [] for name in CATALOG_FIELDS}
     masters.update(
         {name: [] for name in ("warehouses", "items", "itemCategories", "suppliers", "staff")}
     )
     masters["roomTypes"] = [
-        type_json(item)
+        type_json(item, presentation.get((TYPE_DETAILS, item.id), {}))
         for item in db.session.scalars(
             select(RoomType).where(RoomType.tenant_id == tenant_id).order_by(RoomType.name)
         )
     ]
-    for item in db.session.scalars(
-        select(Master).where(Master.tenant_id == tenant_id).order_by(Master.name)
-    ):
+    for item in all_masters:
+        if item.catalog in PRIVATE_CATALOGS:
+            continue
         masters.setdefault(item.catalog, []).append(master_json(item))
     return {
         "rooms": [
-            room_json(item)
+            room_json(item, presentation.get((ROOM_DETAILS, item.id), {}))
             for item in db.session.scalars(
                 select(PhysicalRoom)
                 .where(PhysicalRoom.tenant_id == tenant_id)
@@ -391,6 +417,26 @@ def adjust_inventory(tenant_id, room_type_ids, start, end, delta):
 
 
 def quote_stay(tenant_id, room_numbers, start_date, end_date, **pricing_options):
+    from .models import DailyPlanRate, RoomRatePlan
+
+    selected_plans = pricing_options.pop("rate_plan_ids", None)
+    if selected_plans is None:
+        selected_plans = {}
+    if (
+        not isinstance(selected_plans, dict)
+        or len(selected_plans) > 100
+        or any(
+            not isinstance(key, str)
+            or not key.strip()
+            or len(key) > 40
+            or not isinstance(value, str)
+            or not value.strip()
+            or len(value) > 40
+            for key, value in selected_plans.items()
+        )
+    ):
+        raise ApiError(422, "direct_plan_invalid", "Lựa chọn gói giá khách sạn không hợp lệ.")
+    plan_snapshot = {}
     days = date_range(start_date, end_date)
     if not isinstance(room_numbers, list) or not room_numbers or len(room_numbers) > 100:
         raise ApiError(422, "VALIDATION_ERROR", "Cần chọn từ 1 đến 100 phòng.")
@@ -429,11 +475,48 @@ def quote_stay(tenant_id, room_numbers, start_date, end_date, **pricing_options)
                 )
             )
         }
+        selected_plan = None
+        if selected_plans.get(room_type.id):
+            selected_plan = db.session.scalar(
+                select(RoomRatePlan)
+                .where(
+                    RoomRatePlan.tenant_id == tenant_id,
+                    RoomRatePlan.id == selected_plans[room_type.id],
+                    RoomRatePlan.room_type_id == room_type.id,
+                    RoomRatePlan.active.is_(True),
+                    RoomRatePlan.channel.in_(["Direct", "Hotel"]),
+                    RoomRatePlan.remote_rate_plan_id.is_(None),
+                )
+                .with_for_update(read=True)
+            )
+            if selected_plan is None:
+                raise ApiError(
+                    422,
+                    "direct_plan_invalid",
+                    "Gói giá khách sạn không hợp lệ cho loại phòng đang đặt.",
+                )
+            overrides = {
+                item.date: item
+                for item in db.session.scalars(
+                    select(DailyPlanRate).where(
+                        DailyPlanRate.tenant_id == tenant_id,
+                        DailyPlanRate.rate_plan_id == selected_plan.id,
+                        DailyPlanRate.date.in_(days),
+                    )
+                )
+            }
+            plan_snapshot[room_type.id] = {"id": selected_plan.id, "name": selected_plan.name}
         for day in days:
             override = overrides.get(day)
             if override and override.stop_sell:
                 raise ApiError(409, "STOP_SELL", "Loại phòng đã dừng bán trong khoảng lưu trú.")
-            price = override.price if override else room_type.base_price
+            price = (
+                override.price
+                if override
+                else selected_plan.base_price
+                if selected_plan
+                else room_type.base_price
+            )
             total += price
             rates.append(
                 {
@@ -450,6 +533,7 @@ def quote_stay(tenant_id, room_numbers, start_date, end_date, **pricing_options)
     priced = apply_pricing(
         tenant_id, rates, days[0], days[-1] + timedelta(days=1), **pricing_options
     )
+    priced["pricingSnapshot"]["hotelRatePlans"] = plan_snapshot
     return {
         "checkIn": days[0].isoformat(),
         "checkOut": (days[-1] + timedelta(days=1)).isoformat(),
@@ -485,6 +569,9 @@ def refresh_existing_inventory(tenant_id, type_ids):
 
 
 def save_room_type(tenant_id, data, *, updating=False, toggle=False):
+    from .room_details import authorize_details_write
+
+    authorize_details_write(data)
     type_id = data.get("id")
     if type_id is not None:
         type_id = text_value(type_id, "Mã loại phòng", 40)
@@ -553,11 +640,38 @@ def save_room_type(tenant_id, data, *, updating=False, toggle=False):
             if bed_type is None or (not bed_type.active and current.bed_type_id != bed_type_id):
                 raise ApiError(422, "VALIDATION_ERROR", "Loại giường không còn sử dụng.")
         current.bed_type_id = bed_type_id
-    if "capacity" in data:
+        # child_capacity = current.child_capacity
+        child_capacity = 0
+    child_capacity = 0
+    if "adults" in data or "children" in data:
+        child_capacity = 0
+        children = data.get("children", child_capacity or 0)
+        adults = data.get("adults", current.capacity - (child_capacity or 0))
+
+        if (
+            type(adults) is not int
+            or type(children) is not int
+            or not 1 <= adults <= 50
+            or not 0 <= children <= 49
+            or adults + children > 50
+            or (
+                "capacity" in data
+                and (type(data["capacity"]) is not int or data["capacity"] != adults + children)
+            )
+        ):
+            raise ApiError(
+                422,
+                "VALIDATION_ERROR",
+                "Cần ít nhất 1 người lớn, trẻ em không âm và tổng sức chứa tối đa 50 người.",
+            )
+        current.capacity, child_capacity = adults + children, children
+    elif "capacity" in data:
         capacity = data["capacity"]
         if isinstance(capacity, bool) or not isinstance(capacity, int) or not 1 <= capacity <= 50:
             raise ApiError(422, "VALIDATION_ERROR", "Sức chứa phải từ 1 đến 50 người.")
         current.capacity = capacity
+        if (child_capacity or 0) >= capacity:
+            raise ApiError(422, "VALIDATION_ERROR", "Sức chứa phải lớn hơn số trẻ em tối đa.")
     if "active" in data or toggle:
         next_active = not current.active if toggle else bool_value(data["active"])
         affected = [room.id for room in all_rooms if room.room_type_id == current.id]
@@ -614,6 +728,17 @@ def save_room_type(tenant_id, data, *, updating=False, toggle=False):
         for room in all_rooms:
             if room.active and room.room_type_id == current.id:
                 room.floor = current.floor
+    from .room_details import save_content, save_rooms
+
+    save_content(tenant_id, current.id, data)
+    if "roomDetails" in data:
+        if "roomNumbers" in data or "floor" in data:
+            raise ApiError(
+                422,
+                "VALIDATION_ERROR",
+                "Lưu danh sách phòng và chi tiết từng phòng thành các lượt riêng.",
+            )
+        save_rooms(tenant_id, current.id, data["roomDetails"], all_rooms)
     refresh_existing_inventory(tenant_id, sorted(affected_types))
     return type_json(current)
 
@@ -923,7 +1048,42 @@ class RatesRouteView(CommonMethodView):
                         "stopSell": False,
                     }
                 )
-        return {"rates": result}
+        from .models import DailyPlanRate, RoomRatePlan
+        from .rate_plans import plan_json
+
+        plans = list(
+            db.session.scalars(
+                select(RoomRatePlan)
+                .where(RoomRatePlan.tenant_id == tenant_id, RoomRatePlan.active.is_(True))
+                .order_by(RoomRatePlan.name)
+            )
+        )
+        values = {
+            (row.rate_plan_id, row.date): row
+            for row in db.session.scalars(
+                select(DailyPlanRate).where(
+                    DailyPlanRate.tenant_id == tenant_id, DailyPlanRate.date.in_(days)
+                )
+            )
+        }
+        plan_rates = []
+        for plan in plans:
+            for day in days:
+                row = values.get((plan.id, day))
+                plan_rates.append(
+                    {
+                        "ratePlanId": plan.id,
+                        "roomTypeId": plan.room_type_id,
+                        "date": day.isoformat(),
+                        "price": str(row.price if row else plan.base_price),
+                        "stopSell": row.stop_sell if row else False,
+                    }
+                )
+        return {
+            "rates": result,
+            "ratePlans": [plan_json(plan) for plan in plans],
+            "planRates": plan_rates,
+        }
 
 
 class SaveRatesRouteView(CommonMethodView):
@@ -1093,6 +1253,7 @@ class AvailabilityRouteView(CommonMethodView):
                         "total": capacity,
                         "booked": booked,
                         "available": 0 if day in stopped else max(0, capacity - booked),
+                        "physicalAvailable": max(0, capacity - booked),
                         "stopSell": day in stopped,
                     }
                 )
@@ -1126,6 +1287,7 @@ class QuoteRouteView(CommonMethodView):
             days[-1] + timedelta(days=1),
             currency=data.get("currency"),
             voucher_code=data.get("voucherCode"),
+            rate_plan_ids=data.get("ratePlanIds"),
         )
         if active_reservations(
             [room.id for room in rooms], start=days[0], end=days[-1] + timedelta(days=1)

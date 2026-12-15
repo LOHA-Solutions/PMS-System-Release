@@ -27,6 +27,7 @@ from .access import require_channel_access
 from .client import ChannexClient, ProviderError
 from .credentials import load_credentials, valid_secret
 from .routes import connection
+from .workflow import WORKFLOW_ACTIONS
 
 
 def hotel_context(tenant_id):
@@ -103,9 +104,23 @@ class RemoteChannelActionView(CommonMethodView):
     @require_channel_access("channels.write")
     def dispatch_request(tenant_id, channel_id, action=None):
         deleting = request.method == "DELETE"
-        if not deleting and action not in {"readiness", "activate", "deactivate", "load_bookings"}:
+        if (
+            not deleting
+            and action
+            not in {"readiness", "activate", "deactivate", "load_bookings"} | WORKFLOW_ACTIONS
+        ):
             invalid()
-        data = mutation_data({"revision", "confirm"}, {"revision"})
+        data = mutation_data(
+            {"revision", "confirm"}
+            | (
+                {"start", "end"}
+                if action == "seed_ari"
+                else {"stateLength"}
+                if action == "prepare_property"
+                else set()
+            ),
+            {"revision"},
+        )
         if (deleting or action != "readiness") and data.get("confirm") is not True:
             raise ApiError(
                 422,

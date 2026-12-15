@@ -1,3 +1,4 @@
+import FormDialog from '../../components/FormDialog.jsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Check, Pencil, Plus, Ruler, Save, Search, X } from 'lucide-react'
 import { t as tUi, useI18n } from '../../../../shared/i18n/useI18n.js'
@@ -125,7 +126,7 @@ export default function InventoryUnits() {
       )}
 
       {canWrite && draft && (
-        <form className="inventory-units-editor" onSubmit={save} data-workspace-draft>
+        <FormDialog title="Đơn vị tính" busy={busy} error={error} onClose={closeEditor}><form className="inventory-units-editor" onSubmit={save} data-workspace-draft>
           <fieldset disabled={busy}>
             <div className="inventory-units-editor-heading">
               <h3>{tUi(draft.id ? 'inventorySettings.editUnit' : 'inventorySettings.addUnit')}</h3>
@@ -169,7 +170,7 @@ export default function InventoryUnits() {
               </div>
             </div>
           </fieldset>
-        </form>
+        </form></FormDialog>
       )}
 
       <div className="inventory-units-toolbar">

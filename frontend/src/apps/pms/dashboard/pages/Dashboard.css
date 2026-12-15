@@ -41,12 +41,12 @@
 .pms-dashboard .pms-dashboard-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  gap: 8px;
   margin: 0;
 }
 .pms-dashboard .pms-dashboard-metric {
   min-width: 0;
-  padding: 16px;
+  padding: 10px 12px;
   border: 1px solid var(--border-color, #dbe5ed);
   border-radius: 12px;
   background: var(--bg-surface, var(--bg-card, #fff));
@@ -55,11 +55,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
 }
 .pms-dashboard .pms-dashboard-metric dt {
   color: var(--text-secondary, #5d7080);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.5;
 }
@@ -67,8 +67,8 @@
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  width: 36px;
-  height: 36px;
+  width: 28px;
+  height: 28px;
   border-radius: 8px;
   background: var(--dashboard-soft);
   color: var(--accent-primary, #086ab4);
@@ -77,12 +77,12 @@
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 12px 0 8px;
+  gap: 4px;
+  margin: 6px 0 4px;
   font-variant-numeric: tabular-nums;
 }
 .pms-dashboard .pms-dashboard-metric-value strong {
-  font-size: 34px;
+  font-size: 26px;
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.8px;

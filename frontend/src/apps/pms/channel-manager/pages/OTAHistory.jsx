@@ -38,6 +38,8 @@ import {
 } from '../presentation'
 import { BookingReviewResolver, ChannelIncidents } from './OTAExceptions'
 import { channelCompletionAccess } from '../integration'
+import QueueControls from '../../../manager/channex/components/QueueControls.jsx'
+import ProviderTasks from '../ProviderTasks.jsx'
 import '../ChannelManager.css'
 
 const statuses = channelJobStatuses
@@ -284,6 +286,7 @@ function HistoryContent({
           </button>
         </div>
       </header>
+      <QueueControls pms={pms} onChanged={refreshQueries} />
       {!embedded && (
         <nav className="ota-tabs" aria-label={tUi('nav.channelManagement')}>
           <Link className="ota-tab" to={connectionPath}>
@@ -1022,6 +1025,12 @@ function JobHistoryDetails({ query, displayTime, onClose }) {
       ) : (
         row && (
           <dl className="ota-job-details-fields">
+            <div>
+              <dt>{labelUi('Mã tác vụ Channex')}</dt>
+              <dd>
+                <ProviderTasks tasks={row.providerTasks} />
+              </dd>
+            </div>
             <div>
               <dt>Mã yêu cầu</dt>
               <dd>{row.id}</dd>

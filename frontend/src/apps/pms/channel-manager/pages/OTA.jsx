@@ -1,3 +1,4 @@
+import FormDialog from '../../components/FormDialog.jsx'
 import DateInput from '../../../../shared/components/DateInput.jsx'
 import { formatDateTime } from '../../../../shared/lib/date.js'
 import { tr as labelUi, t as tUi, useI18n } from '../../../../shared/i18n/useI18n.js'
@@ -8,6 +9,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   BedDouble,
+  CalendarDays,
   Check,
   CheckCircle2,
   CircleHelp,
@@ -38,6 +40,8 @@ import { syncRangeError } from '../integration'
 import ChannexSourcePicker from './ChannexSourcePicker'
 import BookingOnboarding from './BookingOnboarding'
 import AriPreview from './AriPreview'
+import RatePlanPricing from '../../../manager/channex/components/RatePlanPricing.jsx'
+import ProviderTasks from '../ProviderTasks.jsx'
 import '../ChannelManager.css'
 
 export default function OTA() {
@@ -52,13 +56,16 @@ export function ChannelWorkspace({
   channelsPath = '/id/settings?section=channels&tab=channels',
   embedded = false,
   query: sharedQuery,
+  section = 'all',
 }) {
   useI18n()
   const localQuery = useChannels(pms.requestTenant, pms.tenantId, '/channels', !sharedQuery)
   const query = sharedQuery || localQuery
   const [config, setConfig] = useState(null),
     [mapping, setMapping] = useState(null)
+  const [pricingPlan, setPricingPlan] = useState(null)
   const [showApiKey, setShowApiKey] = useState(false)
+  const [connectionError, setConnectionError] = useState(null)
   const [range, setRange] = useState({
     start: today(pms.settings.timezone),
     end: addDays(today(pms.settings.timezone), 7),
@@ -97,6 +104,7 @@ export function ChannelWorkspace({
     (row) => row.active && !row.pauseRequested && rooms.some((room) => room.id === row.roomTypeId),
   ).length
   const selectedMapping = mappings.find((row) => row.roomTypeId === mapping?.roomTypeId)
+  const unmappedRooms = rooms.filter((room) => !mappings.some((row) => row.roomTypeId === room.id))
   const catalog = useChannels(
     pms.requestTenant,
     `${pms.tenantId}:${connection?.environment}:${connection?.propertyId}:${connection?.verifiedAt}`,
@@ -137,10 +145,16 @@ export function ChannelWorkspace({
     setBusy(path === 'jobs' ? body.kind : path)
     setError('')
     setMessage('')
+    const immediate = path === 'jobs' && body.mode === 'immediate'
+    const controller = path === 'config' || immediate ? new AbortController() : null
+    const timer = controller
+      ? setTimeout(() => controller.abort(), immediate ? 30000 : 20000)
+      : null
     try {
       const result = await pms.requestTenant('/channels/' + path, {
         method: path === 'jobs' ? 'POST' : 'PUT',
         body,
+        ...(controller ? { signal: controller.signal } : {}),
       })
       if (!active.current) return
       setConfig(null)
@@ -152,15 +166,31 @@ export function ChannelWorkspace({
         text: closing
           ? 'Đã yêu cầu đóng bán trên Channex. Ghép nối sẽ tạm dừng sau khi worker xử lý thành công.'
           : path === 'jobs'
-            ? 'Đã thêm vào hàng đợi. Theo dõi kết quả tại Lịch sử đồng bộ.'
+            ? immediate
+              ? 'Channex đã tiếp nhận đợt cập nhật giá và phòng trống. Mã tác vụ được hiển thị bên dưới; giao nhận OTA được theo dõi riêng.'
+              : 'Đã thêm vào hàng đợi. Theo dõi kết quả tại Lịch sử đồng bộ.'
             : path === 'mappings'
               ? 'Đã lưu ghép nối loại phòng.'
-              : 'Đã lưu cấu hình Channex.',
-        queued: path === 'jobs' || closing,
+              : result.connected
+                ? 'Đã kết nối Channex. Bạn có thể tiếp tục ghép phòng và gói giá; webhook được thiết lập riêng.' + (result.webhookWarning ? ' ' + result.webhookWarning : '')
+                : 'Đã lưu cấu hình Channex.',
+        queued: (path === 'jobs' && !immediate) || closing,
+        providerTasks: immediate ? result.providerTasks || [] : [],
       })
     } catch (err) {
-      if (active.current) setError(err.message)
+      if (active.current) {
+        const uncertain = controller?.signal.aborted || err.name === 'AbortError'
+        const text = uncertain
+          ? immediate
+            ? 'Chưa nhận được kết quả đồng bộ trong 30 giây. Channex có thể đã tiếp nhận một phần; kiểm tra lịch sử và mã tác vụ trước khi gửi lại.'
+            : 'Chưa nhận được kết quả kết nối trong 20 giây. Tải lại trạng thái trước khi gửi lại; yêu cầu trước có thể đã được lưu.'
+          : err.message || 'Không thể kết nối Channex. Kiểm tra Property ID, API key và môi trường.'
+        setError(text)
+        if (path === 'config' || immediate)
+          setConnectionError({ message: text, uncertain, sync: immediate, job: err.details?.job })
+      }
     } finally {
+      if (timer) clearTimeout(timer)
       inFlight.current = false
       if (active.current) setBusy('')
     }
@@ -209,7 +239,48 @@ export function ChannelWorkspace({
 
   return (
     <div className={`ota-page${embedded ? ' ota-page--embedded' : ''}`}>
-      <header className="ota-page-header">
+      {connectionError && (
+        <FormDialog
+          title={labelUi(
+            connectionError.sync
+              ? 'Chưa hoàn tất đồng bộ Channex'
+              : connectionError.uncertain
+                ? 'Chưa xác nhận kết nối Channex'
+                : 'Không thể kết nối Channex',
+          )}
+          error={connectionError.message}
+          onClose={() => setConnectionError(null)}
+        >
+          <ProviderTasks tasks={connectionError.job?.providerTasks} />
+          {connectionError.sync && (
+            <Link to={historyPath} onClick={() => setConnectionError(null)}>
+              {labelUi('Mở lịch sử đồng bộ để đối chiếu')}
+            </Link>
+          )}
+          <div className="ota-page-actions">
+            <button
+              type="button"
+              className="ota-button"
+              onClick={() => {
+                if (connectionError.uncertain) {
+                  if (!connectionError.sync) setConfig(null)
+                  query.refresh()
+                }
+                setConnectionError(null)
+              }}
+            >
+              {labelUi(
+                connectionError.sync
+                  ? 'Tải lại trạng thái đồng bộ'
+                  : connectionError.uncertain
+                    ? 'Tải lại trạng thái kết nối'
+                    : 'Quay lại chỉnh sửa',
+              )}
+            </button>
+          </div>
+        </FormDialog>
+      )}
+      {section === 'all' && <header className="ota-page-header">
         <div>
           {!embedded && <p className="ota-eyebrow">{labelUi('PHÂN PHỐI & BÁN PHÒNG')}</p>}
           {embedded ? (
@@ -234,6 +305,7 @@ export function ChannelWorkspace({
           </button>
         </div>
       </header>
+      }
       {!embedded && (
         <nav className="ota-tabs" aria-label={tUi('nav.channelManagement')}>
           <Link className="ota-tab is-active" aria-current="page" to={connectionPath}>
@@ -271,6 +343,7 @@ export function ChannelWorkspace({
           )}
         </div>
       )}
+      {message?.providerTasks?.length > 0 && <ProviderTasks tasks={message.providerTasks} />}
       {!canWrite && (
         <div className="ota-notice ota-notice--info" role="status">
           <ShieldCheck size={18} aria-hidden="true" />
@@ -285,7 +358,7 @@ export function ChannelWorkspace({
       )}
       {query.data && (
         <>
-          <section className="ota-panel ota-connection" aria-labelledby="ota-connection-title">
+          {['all', 'connection'].includes(section) && <section className="ota-panel ota-connection" aria-labelledby="ota-connection-title">
             <div className="ota-section-header">
               <div className="ota-provider">
                 <span className="ota-provider-logo" aria-hidden="true">
@@ -307,7 +380,7 @@ export function ChannelWorkspace({
                   ref={configButton}
                   className={`ota-button ${connection ? 'ota-button--secondary' : 'ota-button--primary'}`}
                   disabled={!!busy}
-                  aria-expanded={!!config}
+                  aria-haspopup="dialog"
                   aria-controls="ota-connection-form"
                   onClick={editConnection}
                 >
@@ -327,7 +400,7 @@ export function ChannelWorkspace({
                 />
               )}
             {config ? (
-              <form
+              <FormDialog inline={section === 'all'} title={labelUi('Kết nối Channex')} busy={Boolean(busy)} error={error} onClose={() => setConfig(null)}><form
                 id="ota-connection-form"
                 className="ota-form"
                 onSubmit={(event) => {
@@ -494,10 +567,16 @@ export function ChannelWorkspace({
                     </button>
                   </div>
                 </fieldset>
-              </form>
+              </form></FormDialog>
             ) : (
               <>
                 {connection ? (
+                  <>
+                  {section === 'connection' && <div className="ota-connection-summary">
+                    <div><span>{labelUi('Khách sạn PMS')}</span><strong>{pms.tenant?.name || labelUi('Khách sạn đang chọn')}</strong></div>
+                    <div><span>{labelUi('Nhận booking qua webhook')}</span><strong>{webhook.label}</strong><small>{webhook.hint}</small></div>
+                    <div><span>{labelUi('Xác minh kết nối gần nhất')}</span><strong>{verifiedTime || labelUi('Chưa xác minh')}</strong></div>
+                  </div>}
                   <details className="ota-technical">
                     <summary>{labelUi('Chi tiết kết nối dành cho kỹ thuật')}</summary>
                     <div className="ota-connection-details">
@@ -560,7 +639,9 @@ export function ChannelWorkspace({
                       </div>
                     </div>
                   </details>
+                  </>
                 ) : (
+                  section === 'all' ? (
                   <div className="ota-onboarding">
                     <div>
                       <h3>{labelUi('Bắt đầu phân phối phòng qua Channex')}</h3>
@@ -592,12 +673,20 @@ export function ChannelWorkspace({
                       </li>
                     </ol>
                   </div>
+                  ) : (
+                  <div className="ota-connection-start">
+                    <h3>{labelUi('Liên kết PMS với Channex')}</h3>
+                    <p>{labelUi('Nhập Property ID và khóa API được cấp cho khách sạn. PMS sẽ xác minh trước khi lưu và bật tiếp nhận booking.')}</p>
+                    <p>{labelUi('Sau khi liên kết, mở Phòng & giá để ghép đúng loại phòng và gói gửi giá.')}</p>
+                  </div>
+                  )
                 )}
               </>
             )}
           </section>
+          }
 
-          <section className="ota-panel" aria-labelledby="ota-mapping-title">
+          {['all', 'mapping'].includes(section) && <section className="ota-panel" aria-labelledby="ota-mapping-title">
             <div className="ota-section-header">
               <div>
                 <div className="ota-title-line">
@@ -613,7 +702,7 @@ export function ChannelWorkspace({
                   ref={mappingButton}
                   className="ota-button ota-button--secondary"
                   disabled={!!busy || !rooms.length || !connection}
-                  aria-expanded={!!mapping}
+                  aria-haspopup="dialog"
                   aria-controls="ota-mapping-form"
                   onClick={() => editMapping()}
                 >
@@ -621,8 +710,16 @@ export function ChannelWorkspace({
                 </button>
               )}
             </div>
+            {section === 'mapping' && !mapping && connection && unmappedRooms.length > 0 && (
+              <div className="ota-mapping-gaps">
+                <div><strong>{labelUi('Loại phòng chưa ghép')}</strong><p>{labelUi('Chọn từng loại phòng để liên kết với phòng và gói giá tương ứng trên Channex.')}</p></div>
+                <ul>{unmappedRooms.map((room) => <li key={room.id}>{canWrite
+                  ? <button type="button" className="ota-button ota-button--secondary" disabled={!!busy} onClick={() => editMapping(null, room.id)}><Plus size={14} aria-hidden="true" />{room.name}</button>
+                  : <span>{room.name}</span>}</li>)}</ul>
+              </div>
+            )}
             {mapping && (
-              <form
+              <FormDialog inline={section === 'all'} title={labelUi('Ghép phòng và gói giá')} busy={Boolean(busy)} error={error} onClose={() => setMapping(null)}><form
                 id="ota-mapping-form"
                 className="ota-form"
                 onSubmit={(event) => {
@@ -892,7 +989,7 @@ export function ChannelWorkspace({
                     </button>
                   </div>
                 </fieldset>
-              </form>
+              </form></FormDialog>
             )}
             {mappings.length ? (
               <div className="ota-mappings">
@@ -917,7 +1014,16 @@ export function ChannelWorkspace({
                       </div>
                       <ArrowRight className="ota-mapping-arrow" size={17} aria-hidden="true" />
                     </div>
-                    <MappingTarget row={row} catalog={catalog.data} />
+                    <MappingTarget
+                      row={row}
+                      catalog={catalog.data}
+                      onPricing={canWrite && section === 'mapping' ? () => {
+                        const plan = catalog.data?.ratePlans.find((item) => item.id === row.channexRatePlanId)
+                        if (plan) setPricingPlan(plan)
+                      } : undefined}
+                      pricingDisabled={!!busy || catalog.loading || !row.active || row.pauseRequested ||
+                        !catalog.data?.ratePlans.some((item) => item.id === row.channexRatePlanId && item.supported)}
+                    />
                     <span className={`ota-status ota-status--${mappingStatus(row).tone}`}>
                       <span className="ota-status-dot" />
                       {mappingStatus(row).label}
@@ -958,8 +1064,9 @@ export function ChannelWorkspace({
               )
             )}
           </section>
+          }
 
-          {connection && (
+          {connection && ['all', 'operations'].includes(section) && (
             <BookingOnboarding
               pms={pms}
               onboarding={query.data.onboarding}
@@ -976,7 +1083,7 @@ export function ChannelWorkspace({
             />
           )}
 
-          <section className="ota-panel" aria-labelledby="ota-sync-title">
+          {['all', 'operations'].includes(section) && <section className="ota-panel" aria-labelledby="ota-sync-title">
             <div className="ota-section-header">
               <div>
                 <h2 id="ota-sync-title">{labelUi('Đồng bộ dữ liệu')}</h2>
@@ -991,7 +1098,7 @@ export function ChannelWorkspace({
                 className="ota-sync-action"
                 onSubmit={(event) => {
                   event.preventDefault()
-                  if (!pushReason) save('jobs', { kind: 'push_ari', ...range })
+                  if (!pushReason) save('jobs', { kind: 'push_ari', ...range, mode: 'immediate' })
                 }}
               >
                 <div className="ota-sync-heading">
@@ -1034,7 +1141,7 @@ export function ChannelWorkspace({
                   >
                     <ArrowUpRight size={16} aria-hidden="true" />
                     {busy === 'push_ari'
-                      ? labelUi('Đang xếp hàng…')
+                      ? labelUi('Đang gửi và chờ phản hồi Channex…')
                       : labelUi('Gửi giá & phòng trống')}
                   </button>
                 </fieldset>
@@ -1090,22 +1197,38 @@ export function ChannelWorkspace({
               <CircleHelp size={15} aria-hidden="true" />
               <span>
                 {labelUi(
-                  'Gửi yêu cầu tạo tác vụ trong hàng đợi. Kết quả đồng bộ được ghi nhận riêng trong lịch sử.',
+                  'Gửi giá và phòng trống sẽ chờ phản hồi Channex ngay tại đây; nhận booking chạy nền. Mã tác vụ và kết quả được lưu trong lịch sử.',
                 )}
               </span>
             </div>
           </section>
+          }
           <p className="ota-page-footnote">
             <ShieldCheck size={15} aria-hidden="true" />
             {labelUi('Khóa nhập tại LOHA được lưu mã hóa riêng cho từng khách sạn.')}
           </p>
         </>
       )}
+      {canWrite && connection && pricingPlan && (
+        <RatePlanPricing
+          key={`${pms.tenantId}:${connection.environment}:${connection.propertyId}:${pricingPlan.id}`}
+          account={{ environment: connection.environment }}
+          property={{ id: connection.propertyId, name: pms.tenant?.name, timezone: pms.settings.timezone }}
+          plan={pricingPlan}
+          requestPricing={pms.requestTenant}
+          onClose={() => setPricingPlan(null)}
+          onSaved={(text) => {
+            setPricingPlan(null)
+            setMessage({ text })
+            query.refresh()
+          }}
+        />
+      )}
     </div>
   )
 }
 
-function MappingTarget({ row, catalog }) {
+function MappingTarget({ row, catalog, onPricing, pricingDisabled }) {
   useI18n()
   return (
     <div className="ota-mapping-ids">
@@ -1117,6 +1240,18 @@ function MappingTarget({ row, catalog }) {
         {catalog?.ratePlans.find((rate) => rate.id === row.channexRatePlanId)?.name ||
           labelUi('Gói giá đã liên kết')}
       </span>
+      {/* {onPricing && (
+        <button
+          type="button"
+          className="ota-button ota-button--secondary ota-button--small"
+          disabled={pricingDisabled}
+          aria-label={`Thiết lập giá gói ${catalog?.ratePlans.find((plan) => plan.id === row.channexRatePlanId)?.name || row.channexRatePlanId}`}
+          onClick={onPricing}
+        >
+          <CalendarDays size={14} aria-hidden="true" />
+          {labelUi('Thiết lập giá rate plan')}
+        </button>
+      )} */}
       {!!row.inboundRatePlanIds?.length && (
         <small>
           {labelUi('Gói chỉ nhận booking')}:{' '}

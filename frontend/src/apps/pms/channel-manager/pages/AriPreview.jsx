@@ -47,6 +47,11 @@ export default function AriPreview({ pms, range, connection, mappings, disabled,
             'Xem đúng giá theo từng ngày và gói nhận giá. Thao tác này không gửi giá lên Channex.',
         )}
       </p>
+      <p className="ota-action-hint">
+        {labelUi(
+          'Restriction gửi: min-stay 1 đêm, max-stay không giới hạn, cho phép đến/đi; stop-sell theo PMS. Các giá trị này thay thế restriction cũ trên Channex.',
+        )}
+      </p>
       {preview.error && (
         <p className="ota-notice ota-notice--error" role="alert">
           <Info size={16} aria-hidden="true" />

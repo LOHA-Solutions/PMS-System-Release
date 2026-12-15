@@ -22,6 +22,8 @@ class ChannelConnection(db.Model):
     verified_at = db.Column(db.DateTime(timezone=True))
     inventory_revision = db.Column(db.String(40), nullable=False, default=uid)
     inventory_reconciled_at = db.Column(db.DateTime(timezone=True))
+    onboarding_state = db.Column(JSONB, nullable=False, default=dict, server_default="{}")
+    booking_hotel_id = db.Column(db.String(120))
     ari_available_at = db.Column(db.DateTime(timezone=True))
     pending_ari_start = db.Column(db.Date)
     pending_ari_end = db.Column(db.Date)
@@ -32,6 +34,7 @@ class ChannelConnection(db.Model):
     __table_args__ = (
         db.UniqueConstraint("tenant_id", "id"),
         db.UniqueConstraint("environment", "property_id"),
+        db.UniqueConstraint("environment", "booking_hotel_id"),
         db.CheckConstraint("environment IN ('staging','production')", name="environment"),
         db.CheckConstraint(
             "(pending_ari_start IS NULL AND pending_ari_end IS NULL AND pending_ari_since IS NULL) "

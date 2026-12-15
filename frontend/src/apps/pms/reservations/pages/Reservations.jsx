@@ -31,7 +31,7 @@ import { reservationTaskMatches as TASK_MATCH } from '../reservationTasks.js'
 
 // URL contract (all optional; absent = all bookings):
 //   task=arrivals|departures|inhouse|overdue, date=YYYY-MM-DD (task day, default hotel today),
-//   res_q, res_status, res_source, res_page. Generic params (booking, tab, view, page, …) are left untouched.
+//   res_q, res_status, res_source, res_from, res_to, res_page. Period is inclusive hotel stay dates.
 const TASKS = ['arrivals', 'departures', 'inhouse', 'overdue']
 const DATE_TASKS = ['arrivals', 'departures', 'overdue']
 const TASK_OPTIONS = [
@@ -84,13 +84,19 @@ function readFilters(params) {
     status = ''
   }
   const source = single('res_source', 'Nguồn đặt')
+  const from = single('res_from', 'Từ ngày')
+  const to = single('res_to', 'Đến ngày')
+  for (const [key, value] of [['res_from', from], ['res_to', to]])
+    if (value && !validDay(value)) problems.push({ key, text: labelUi('Khoảng ngày không hợp lệ') })
+  if (from && to && from > to)
+    problems.push({ key: 'res_to', text: labelUi('Đến ngày phải bằng hoặc sau Từ ngày') })
   const pageText = single('res_page', 'Trang')
   let page = 1
   if (pageText) {
     if (/^[1-9]\d{0,5}$/.test(pageText)) page = Number(pageText)
     else problems.push({ key: 'res_page', text: `${labelUi('Trang không hợp lệ')}: “${pageText}”` })
   }
-  return { task, date, query, status, source, page, problems }
+  return { task, date, query, status, source, from, to, page, problems }
 }
 
 function scopeText(task, day, isToday) {
@@ -121,7 +127,9 @@ export default function Reservations() {
     pms.access?.('reservations.write', 'RESERVATION_CREATE', true),
   )
   const returnTo = workflowReturnTarget(location, selectedBookingId, pms)
-  const { task, date, query, status, source, page, problems } = readFilters(searchParams)
+  const { task, date, query, status, source, from, to, page, problems } = readFilters(searchParams)
+  const [periodValid, setPeriodValid] = useState({ from: true, to: true })
+  const [periodKey, setPeriodKey] = useState(0)
   const [filterMenu, setFilterMenu] = useState('')
   const [dateDraftValid, setDateDraftValid] = useState(true)
   const [dateKey, setDateKey] = useState(0)
@@ -147,14 +155,16 @@ export default function Reservations() {
   const todayDay = today(settings.timezone)
   const usesDate = DATE_TASKS.includes(task)
   const day = date || todayDay
-  const draftInvalid = usesDate && !dateDraftValid
+  const draftInvalid = (usesDate && !dateDraftValid) || !periodValid.from || !periodValid.to
   const invalid = problems.length > 0 || draftInvalid
   const needle = fold(query.trim())
   const matchingBookings =
-    needle || source
+    needle || source || from || to
       ? bookings.filter(
           (booking) =>
             (!source || booking.source === source) &&
+            (!from || booking.checkOut > from) &&
+            (!to || booking.checkIn <= to) &&
             (!needle ||
               fold(
                 `${booking.id} ${booking.guest} ${bookingRooms(booking).join(' ')} ${booking.phone || ''}`,
@@ -188,7 +198,7 @@ export default function Reservations() {
     nights: nights(b.checkIn, b.checkOut),
     total: money(b.total, b.currency),
   }))
-  const refined = Boolean(needle || status || source)
+  const refined = Boolean(needle || status || source || from || to)
   const openCreate = () => {
     if (allowAction('reservations.write', 'RESERVATION_CREATE')) setIsModalOpen(true)
   }
@@ -249,8 +259,10 @@ export default function Reservations() {
     update((next) => setParam(next, 'res_page', number > 1 ? String(number) : ''))
   const clearFilters = () => {
     resetQuery()
+    setPeriodKey((key) => key + 1)
+    setPeriodValid({ from: true, to: true })
     update((next) => {
-      for (const key of ['res_status', 'res_source', 'res_q', 'res_page']) next.delete(key)
+      for (const key of ['res_status', 'res_source', 'res_q', 'res_page', 'res_from', 'res_to']) next.delete(key)
     })
   }
   const removeInvalid = () => {
@@ -262,10 +274,12 @@ export default function Reservations() {
   }
   const showAll = () => {
     resetQuery()
+    setPeriodKey((key) => key + 1)
+    setPeriodValid({ from: true, to: true })
     setDateKey((key) => key + 1)
     setDateDraftValid(true)
     update((next) => {
-      for (const key of ['task', 'date', 'res_status', 'res_source', 'res_q', 'res_page'])
+      for (const key of ['task', 'date', 'res_status', 'res_source', 'res_q', 'res_page', 'res_from', 'res_to'])
         next.delete(key)
     })
   }
@@ -394,7 +408,7 @@ export default function Reservations() {
                 <li key={problem.key + problem.text}>{problem.text}</li>
               ))}
               {draftInvalid && (
-                <li>{labelUi('Ngày công việc đang nhập không hợp lệ (dd/mm/yyyy).')}</li>
+                <li>{labelUi(usesDate ? 'Ngày công việc đang nhập không hợp lệ (dd/mm/yyyy).' : 'Khoảng ngày đang nhập không hợp lệ (dd/mm/yyyy).')}</li>
               )}
             </ul>
             <div className="loha-reservations-filter-error-actions">
@@ -404,8 +418,8 @@ export default function Reservations() {
                 </button>
               )}
               {draftInvalid && (
-                <button type="button" onClick={resetToToday}>
-                  {labelUi('Dùng ngày hôm nay')}
+                <button type="button" onClick={usesDate ? resetToToday : clearFilters}>
+                  {labelUi(usesDate ? 'Dùng ngày hôm nay' : 'Xóa khoảng ngày')}
                 </button>
               )}
               <button type="button" onClick={showAll}>
@@ -487,6 +501,24 @@ export default function Reservations() {
             </button>
           </div>
         )}
+        <div className="loha-reservations-period" key={periodKey}>
+          <label>{labelUi('Từ ngày')}
+            <DateInput aria-label={labelUi('Lưu trú từ ngày')} value={from}
+              onChange={(value) => update((next) => { setParam(next, 'res_from', value); next.delete('res_page') })}
+              onValidityChange={(valid) => setPeriodValid((current) => ({ ...current, from: valid }))} />
+          </label>
+          <label>{labelUi('Đến ngày')}
+            <DateInput aria-label={labelUi('Lưu trú đến ngày')} value={to}
+              onChange={(value) => update((next) => { setParam(next, 'res_to', value); next.delete('res_page') })}
+              onValidityChange={(valid) => setPeriodValid((current) => ({ ...current, to: valid }))} />
+          </label>
+          {(from || to || !periodValid.from || !periodValid.to) && <button type="button" onClick={() => {
+            setPeriodKey(key => key + 1)
+            setPeriodValid({ from: true, to: true })
+            update(next => { next.delete('res_from'); next.delete('res_to'); next.delete('res_page') })
+          }}>{labelUi('Xóa khoảng ngày')}</button>}
+          <small>{labelUi('Lọc kỳ lưu trú giao với khoảng ngày đã chọn, gồm ngày kết thúc.')}</small>
+        </div>
         <div className="loha-reservations-list-heading">
           <span className="loha-reservations-scope" aria-live="polite">
             {invalid ? (

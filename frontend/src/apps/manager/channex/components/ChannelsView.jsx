@@ -139,6 +139,15 @@ export default function ChannelsView({
                   </button>
                   {canWrite && channel.propertyCount <= 1 && (
                     <>
+                      {channel.active && channel.code?.toLowerCase() === 'bookingcom' && (
+                        <button
+                          type="button"
+                          className="manager-button"
+                          onClick={() => open('onboarding', channel)}
+                        >
+                          {labelUi('Workflow & đối soát')}
+                        </button>
+                      )}
                       {channel.supportsLoadFutureReservations && (
                         <button
                           type="button"

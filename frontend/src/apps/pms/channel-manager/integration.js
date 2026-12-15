@@ -1,6 +1,22 @@
 import { parseIsoDate } from '../../../shared/lib/date.js'
 
-export const INTEGRATION_TABS = ['overview', 'connection', 'channels', 'history']
+export const INTEGRATION_TABS = ['overview', 'connection', 'mapping', 'channels', 'operations', 'history']
+
+export function integrationSetup(snapshot = {}) {
+  const state = integrationState(snapshot)
+  const connected = state.connected && Boolean(snapshot.connection.active)
+  const mapped = state.total > 0 && state.mapped === state.total
+  const reconciled = connected && Boolean(snapshot.connection.inventoryReconciledAt)
+  const steps = [connected, mapped, reconciled]
+  return {
+    ...state,
+    completed: steps.filter(Boolean).length,
+    connected,
+    mappingComplete: mapped,
+    reconciled,
+    next: !connected ? 'connection' : !mapped ? 'mapping' : !reconciled ? 'operations' : 'channels',
+  }
+}
 
 export function channelCompletionAccess(pms, decision) {
   const grant = pms.subscription?.operationalAccess

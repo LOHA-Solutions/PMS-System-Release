@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { usePms } from '../data/usePms'
 
 // Read requests are scoped to the selected hotel; changed filters discard older responses.
-export function useInventoryQuery(path, version = 0) {
+export function useInventoryQuery(path, version = 0, { keepPreviousData = false } = {}) {
   const { requestTenant, tenantId, user, workspaceRevision } = usePms()
   const refreshKey = `${version}:${workspaceRevision}`
   const scope = `${tenantId}:${user?.id}`
@@ -34,7 +34,7 @@ export function useInventoryQuery(path, version = 0) {
     result?.version === refreshKey &&
     result?.reload === reload
   return {
-    data: loaded ? result.data : null,
+    data: loaded ? result.data : keepPreviousData && result?.scope === scope && result?.path === path ? result.data : null,
     error: loaded ? result.error : '',
     loading: Boolean(path) && !loaded,
     refresh: () => setReload((value) => value + 1),

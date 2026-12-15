@@ -208,7 +208,7 @@ export function ClientChannelWorkspace({
                     <h3>{labelUi('Thiết lập Channex trước khi liên kết OTA')}</h3>
                     <p>
                       {labelUi(
-                        'Mở Kết nối & ghép phòng để liên kết khách sạn, sau đó thêm các kênh bán phòng tại đây.',
+                        'Mở mục Kết nối để liên kết khách sạn, sau đó thêm các kênh bán phòng tại đây.',
                       )}
                     </p>
                     {canOpenSettings && (

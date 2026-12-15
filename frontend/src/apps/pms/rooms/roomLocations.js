@@ -30,10 +30,10 @@ export function matchesRoomLocationFilters(room, { area = '', floor = '' } = {})
   )
 }
 
-export function groupRoomsByLocation(rooms) {
+export function groupRoomsByLocation(rooms, { includeArea = true } = {}) {
   const groups = new Map()
   for (const room of rooms) {
-    const area = roomLocationValue(room.area)
+    const area = includeArea ? roomLocationValue(room.area) : null
     const floor = roomLocationValue(room.floor)
     const key = JSON.stringify([area, floor])
     if (!groups.has(key)) groups.set(key, { key, area, floor, rooms: [] })

@@ -225,7 +225,7 @@
   "roleDashboard.revenueReport": "Revenue report",
   "roleDashboard.sales": "Services & POS",
   "roleDashboard.commissions": "Commissions",
-  "dashboard.arrivals": "Awaiting check-in",
+  "dashboard.arrivals": "New bookings today",
   "dashboard.arrivalsDetail": "Expected today",
   "dashboard.departures": "Awaiting check-out",
   "dashboard.departuresDetail": "Due to leave today",

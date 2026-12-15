@@ -1,6 +1,6 @@
 import { formatDate } from '../../../../shared/lib/date.js'
 import { tr as labelUi, t as tUi, useI18n } from '../../../../shared/i18n/useI18n.js'
-import { useRef, useState, useSyncExternalStore } from 'react'
+import { useId, useRef, useState, useSyncExternalStore } from 'react'
 import { AccessLink } from '../../../../shared/components/AccessControl.jsx'
 import { usePms } from '../../data/usePms'
 import {
@@ -14,11 +14,14 @@ import {
   statusLabels,
 } from '../../data/model'
 import BookingDetailPanel from '../../reservations/components/BookingDetailPanel'
+import BookingSourceBadge from '../../reservations/components/BookingSourceBadge.jsx'
+import { bookingSource } from '../../reservations/bookingSource.js'
 import { reservationTaskMatches } from '../../reservations/reservationTasks.js'
 import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  ChevronsUpDown,
   CircleAlert,
   Filter,
   LogIn,
@@ -66,7 +69,18 @@ const serverRange = () => 7
 
 export default function ARI() {
   const { intlLocale } = useI18n()
-  const { rooms, bookings: reservations, available, roomTypes, settings, roomBlocks } = usePms()
+  const {
+    tenantId,
+    rooms,
+    bookings: reservations,
+    available,
+    roomTypes,
+    settings,
+    roomBlocks,
+  } = usePms()
+  const groupId = useId()
+  const [collapsed, setCollapsed] = useState({ tenantId, ids: new Set() })
+  const collapsedTypes = collapsed.tenantId === tenantId ? collapsed.ids : new Set()
   const hotelDay = today(settings.timezone)
   const [currentDate, setCurrentDate] = useState(hotelDay)
   const [rangeChoice, setRangeChoice] = useState(null)
@@ -107,7 +121,7 @@ export default function ARI() {
         .filter((room) => room.active !== false && room.typeId === type.id)
         .map((room) => ({
           ...room,
-          name: 'R - ' + room.id,
+          name: room.name || 'R - ' + room.id,
           blocked: roomIsBlocked(room, roomBlocks, currentDate, endDate),
         })),
       available: dates.map(({ date, nextDate }) => available(date, nextDate, type.id).length),
@@ -122,7 +136,7 @@ export default function ARI() {
       (Boolean(phoneNeedle) && bookingPhones(booking).some((phone) => phone.includes(phoneNeedle))))
   const roomMatches = (room) =>
     Boolean(needle) &&
-    [room.id, room.number].some((value) => value != null && fold(value).includes(needle))
+    [room.id, room.number, room.name].some((value) => value != null && fold(value).includes(needle))
 
   const bookings = reservations
     .filter((booking) => overlaps(booking, currentDate, endDate))
@@ -173,6 +187,13 @@ export default function ARI() {
         .filter((group) => group.rooms.length)
     : typedGroups
   const typeName = roomTypes.find((type) => type.id === typeFilter)?.name
+  const allCollapsed = groups.length > 0 && groups.every((group) => collapsedTypes.has(group.id))
+  function toggleType(typeId) {
+    const ids = new Set(collapsedTypes)
+    if (ids.has(typeId)) ids.delete(typeId)
+    else ids.add(typeId)
+    setCollapsed({ tenantId, ids })
+  }
 
   function changeStart(date, resetRows = false) {
     setCurrentDate(date)
@@ -226,7 +247,10 @@ export default function ARI() {
               aria-label={labelUi('Tìm khách, mã đặt phòng, số điện thoại hoặc số phòng')}
               placeholder={labelUi('Khách, mã, SĐT, phòng...')}
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setCollapsed({ tenantId, ids: new Set() })
+              }}
             />
           </label>
           <button
@@ -356,7 +380,29 @@ export default function ARI() {
         style={{ '--ari-days': dayCount }}
       >
         <div className="ari-chart-row ari-chart-header">
-          <div className="ari-room-column ari-room-heading">{labelUi('Loại phòng / Phòng')}</div>
+          <div className="ari-room-column ari-room-heading">
+            <button
+              type="button"
+              className="ari-type-toggle ari-toggle-all"
+              disabled={!groups.length}
+              aria-label={labelUi(
+                allCollapsed ? 'Mở rộng tất cả loại phòng' : 'Thu gọn tất cả loại phòng',
+              )}
+              aria-expanded={!allCollapsed}
+              title={labelUi(
+                allCollapsed ? 'Mở rộng tất cả loại phòng' : 'Thu gọn tất cả loại phòng',
+              )}
+              onClick={() =>
+                setCollapsed({
+                  tenantId,
+                  ids: allCollapsed ? new Set() : new Set(groups.map((group) => group.id)),
+                })
+              }
+            >
+              <ChevronsUpDown size={14} aria-hidden="true" />
+              <span>{labelUi('Loại phòng / Phòng')}</span>
+            </button>
+          </div>
           <div className="ari-day-grid">
             {dates.map((day) => (
               <time
@@ -385,8 +431,22 @@ export default function ARI() {
           <div key={group.id}>
             <div className="ari-chart-row ari-type-row">
               <div className="ari-room-column ari-room-type">
-                <span title={group.name}>{group.name}</span>
-                <span title={group.price}>{group.price}</span>
+                <button
+                  type="button"
+                  className="ari-type-toggle"
+                  aria-label={`${labelUi(collapsedTypes.has(group.id) ? 'Mở rộng' : 'Thu gọn')} ${group.name}`}
+                  aria-expanded={!collapsedTypes.has(group.id)}
+                  aria-controls={`${groupId}-${group.id}`}
+                  onClick={() => toggleType(group.id)}
+                >
+                  <ChevronRight size={13} aria-hidden="true" className="ari-type-chevron" />
+                  <span className="ari-type-name" title={group.name}>
+                    {group.name}
+                  </span>
+                  <span className="ari-type-price" title={group.price}>
+                    {group.price}
+                  </span>
+                </button>
               </div>
               <div className="ari-day-grid">
                 {dates.map((day, index) => (
@@ -396,100 +456,107 @@ export default function ARI() {
                 ))}
               </div>
             </div>
-            {group.rooms.map((room) => {
-              const roomMatchesQuery = matchedRoomIds.has(String(room.id))
-              return (
-                <div key={room.id} className="ari-chart-row ari-room-row">
-                  <div
-                    data-room-id={room.id}
-                    data-match={roomMatchesQuery || undefined}
-                    title={room.name}
-                    className={
-                      'ari-room-column ari-room-label' +
-                      (room.blocked ? ' ari-room-blocked' : '') +
-                      (roomMatchesQuery ? ' ari-room-match' : '')
-                    }
-                  >
-                    <span className="ari-room-dot" aria-hidden="true" />
-                    <div className="ari-room-caption">
-                      <strong>{room.name}</strong>
-                      {room.blocked && <small>{tUi('rooms.blocked')}</small>}
-                      {roomMatchesQuery && <small>{labelUi('Khớp tìm kiếm')}</small>}
+            <div id={`${groupId}-${group.id}`} hidden={collapsedTypes.has(group.id)}>
+              {group.rooms.map((room) => {
+                const roomMatchesQuery = matchedRoomIds.has(String(room.id))
+                return (
+                  <div key={room.id} className="ari-chart-row ari-room-row">
+                    <div
+                      data-room-id={room.id}
+                      data-match={roomMatchesQuery || undefined}
+                      title={room.name}
+                      className={
+                        'ari-room-column ari-room-label' +
+                        (room.blocked ? ' ari-room-blocked' : '') +
+                        (roomMatchesQuery ? ' ari-room-match' : '')
+                      }
+                    >
+                      <span className="ari-room-dot" aria-hidden="true" />
+                      <div className="ari-room-caption">
+                        <strong>{room.name}</strong>
+                        {room.blocked && <small>{tUi('rooms.blocked')}</small>}
+                        {roomMatchesQuery && <small>{labelUi('Khớp tìm kiếm')}</small>}
+                      </div>
+                    </div>
+                    <div className="ari-day-grid ari-room-track" data-room-id={room.id}>
+                      {dates.map((day) => {
+                        const blocked = roomIsBlocked(room, roomBlocks, day.date, day.nextDate)
+                        return (
+                          <div
+                            key={day.date}
+                            data-date={day.date}
+                            className={
+                              'ari-day ' + dayClass(day) + (blocked ? ' ari-cell-blocked' : '')
+                            }
+                            title={
+                              blocked
+                                ? room.name +
+                                  ' · ' +
+                                  formatDate(day.date) +
+                                  ' · ' +
+                                  tUi('rooms.blocked')
+                                : undefined
+                            }
+                          >
+                            {blocked && (
+                              <span className="ari-blocked-caption">
+                                {room.condition === 'maintenance'
+                                  ? tUi('hk.maintenance')
+                                  : tUi('rooms.blocked')}
+                              </span>
+                            )}
+                          </div>
+                        )
+                      })}
+                      {(bookingsByRoom.get(String(room.id)) || []).map((booking) => {
+                        const label = [
+                          booking.guest,
+                          bookingSource(booking.source).label,
+                          room.name,
+                          formatDate(booking.checkIn) + ' – ' + formatDate(booking.checkOut),
+                          statusLabels[booking.status],
+                          booking.balanceDue && tUi('rooms.balance'),
+                          booking.match && labelUi('khớp tìm kiếm'),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+                        return (
+                          <button
+                            key={booking.id + ':' + booking.colStart}
+                            type="button"
+                            className={
+                              'ari-booking ' +
+                              (booking.status === 'IN_HOUSE'
+                                ? 'ari-tone-in-house'
+                                : 'ari-tone-confirmed') +
+                              (booking.match ? ' is-match' : '')
+                            }
+                            data-booking-id={booking.id}
+                            aria-label={label}
+                            title={label}
+                            onClick={() => setSelectedBookingId(booking.id)}
+                            style={{
+                              '--ari-start': booking.colStart,
+                              '--ari-span': booking.colSpan,
+                            }}
+                          >
+                            <BookingSourceBadge source={booking.source} decorative />
+                            <span className="ari-booking-name">{booking.guest}</span>
+                            {booking.balanceDue && (
+                              <CircleAlert
+                                size={14}
+                                className="ari-balance-icon"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </button>
+                        )
+                      })}
                     </div>
                   </div>
-                  <div className="ari-day-grid ari-room-track" data-room-id={room.id}>
-                    {dates.map((day) => {
-                      const blocked = roomIsBlocked(room, roomBlocks, day.date, day.nextDate)
-                      return (
-                        <div
-                          key={day.date}
-                          data-date={day.date}
-                          className={
-                            'ari-day ' + dayClass(day) + (blocked ? ' ari-cell-blocked' : '')
-                          }
-                          title={
-                            blocked
-                              ? room.name +
-                                ' · ' +
-                                formatDate(day.date) +
-                                ' · ' +
-                                tUi('rooms.blocked')
-                              : undefined
-                          }
-                        >
-                          {blocked && (
-                            <span className="ari-blocked-caption">
-                              {room.condition === 'maintenance'
-                                ? tUi('hk.maintenance')
-                                : tUi('rooms.blocked')}
-                            </span>
-                          )}
-                        </div>
-                      )
-                    })}
-                    {(bookingsByRoom.get(String(room.id)) || []).map((booking) => {
-                      const label = [
-                        booking.guest,
-                        room.name,
-                        formatDate(booking.checkIn) + ' – ' + formatDate(booking.checkOut),
-                        statusLabels[booking.status],
-                        booking.balanceDue && tUi('rooms.balance'),
-                        booking.match && labelUi('khớp tìm kiếm'),
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')
-                      return (
-                        <button
-                          key={booking.id + ':' + booking.colStart}
-                          type="button"
-                          className={
-                            'ari-booking ' +
-                            (booking.status === 'IN_HOUSE'
-                              ? 'ari-tone-in-house'
-                              : 'ari-tone-confirmed') +
-                            (booking.match ? ' is-match' : '')
-                          }
-                          data-booking-id={booking.id}
-                          aria-label={label}
-                          title={label}
-                          onClick={() => setSelectedBookingId(booking.id)}
-                          style={{ '--ari-start': booking.colStart, '--ari-span': booking.colSpan }}
-                        >
-                          <span className="ari-booking-name">{booking.guest}</span>
-                          {booking.balanceDue && (
-                            <CircleAlert
-                              size={14}
-                              className="ari-balance-icon"
-                              aria-hidden="true"
-                            />
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )
-            })}
+                )
+              })}
+            </div>
           </div>
         ))}
       </div>

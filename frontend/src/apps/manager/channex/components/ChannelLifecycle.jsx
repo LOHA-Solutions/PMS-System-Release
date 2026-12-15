@@ -6,6 +6,7 @@ import LegacyOverlay from '../../../pms/components/LegacyOverlay'
 import { useChannexQuery } from '../useChannexQuery'
 import { uncertainChannelWrite } from '../channelForms'
 import { DataState } from './RemoteData'
+import BookingWorkflow from './BookingWorkflow'
 
 const overlayStyle = {
   position: 'fixed',
@@ -19,7 +20,9 @@ const overlayStyle = {
 }
 const descriptions = {
   activate:
-    'Kích hoạt sẽ gửi giá, phòng trống và nhận đặt phòng qua kênh này. Kiểm tra toàn bộ ghép nối trước khi xác nhận.',
+    'Kích hoạt tự động đồng bộ toàn bộ và ghi đè giá, phòng trống, hạn chế trên OTA. Đây là thao tác thật. Hệ thống sẽ yêu cầu kéo booking tương lai ngay sau kích hoạt; cần tiếp tục đối soát.',
+  onboarding:
+    'Kiểm tra booking trên hồ sơ khách sạn, tồn phòng và dữ liệu giao nhận trên Channex Dashboard trước khi ký xác nhận đối soát.',
   deactivate:
     'Tắt đồng bộ chỉ dừng trao đổi dữ liệu. Phòng trên OTA vẫn có thể đang mở bán; thao tác này không đóng bán.',
   delete:
@@ -27,6 +30,7 @@ const descriptions = {
 }
 const titles = {
   activate: 'Kiểm tra & kích hoạt',
+  onboarding: 'Đối soát sau kích hoạt',
   deactivate: 'Tắt đồng bộ',
   delete: 'Xóa kết nối OTA',
 }
@@ -46,7 +50,7 @@ export default function ChannelLifecycle({
   const { getChannexChannel, actionChannexChannel } = operations || pms
   const request = useCallback(async () => {
     const detail = await getChannexChannel(account.id, property.id, item.id)
-    if (action === 'activate')
+    if (action === 'activate' || action === 'onboarding')
       return {
         ...detail,
         readiness: await actionChannexChannel(account.id, property.id, item.id, 'readiness', {
@@ -76,8 +80,34 @@ export default function ChannelLifecycle({
   const title = loadingBookings ? tUi('channels.onboarding.loadAction') : titles[action]
   const ready =
     action === 'activate'
-      ? query.data?.readiness?.ready === true
-      : !loadingBookings || channel?.supportsLoadFutureReservations === true
+      ? query.data?.readiness?.ready === true &&
+        (channel?.code?.toLowerCase() !== 'bookingcom' || Boolean(query.data?.readiness?.workflow))
+      : action === 'onboarding'
+        ? query.data?.readiness?.workflow?.canSignoff === true
+        : !loadingBookings || channel?.supportsLoadFutureReservations === true
+  async function workflowAction(operation, details = {}) {
+    if (working.current || uncertain || !channel) return
+    working.current = true
+    setBusy(true)
+    setError('')
+    setConfirmed(false)
+    try {
+      await actionChannexChannel(account.id, property.id, item.id, operation, {
+        ...details,
+        revision: channel.revision,
+        confirm: true,
+      })
+      if (mounted.current) query.refresh()
+    } catch (failure) {
+      if (mounted.current) {
+        setError(failure.message || 'Chưa hoàn tất thao tác.')
+        setUncertain(uncertainChannelWrite(failure))
+      }
+    } finally {
+      working.current = false
+      if (mounted.current) setBusy(false)
+    }
+  }
   async function submit(event) {
     event.preventDefault()
     if (working.current || uncertain || !confirmed || !ready || !channel?.editable) return
@@ -85,10 +115,13 @@ export default function ChannelLifecycle({
     setBusy(true)
     setError('')
     try {
-      const result = await actionChannexChannel(account.id, property.id, item.id, action, {
-        revision: channel.revision,
-        confirm: true,
-      })
+      const result = await actionChannexChannel(
+        account.id,
+        property.id,
+        item.id,
+        action === 'onboarding' ? 'signoff' : action,
+        { revision: channel.revision, confirm: true },
+      )
       if (mounted.current) {
         if (result.pending) setUncertain('pending')
         else
@@ -100,10 +133,12 @@ export default function ChannelLifecycle({
                     : 'channels.onboarding.queued',
                 )
               : action === 'activate'
-                ? 'Đã yêu cầu kích hoạt kênh OTA.'
-                : action === 'delete'
-                  ? 'Đã xóa kết nối kênh OTA.'
-                  : 'Đã yêu cầu tắt đồng bộ kênh OTA. Kiểm tra mở bán trực tiếp tại OTA.',
+                ? 'Kênh đã bật; đã lưu yêu cầu kéo booking tương lai. Cần tiếp tục đối soát, chưa xác minh giao nhận tại OTA.'
+                : action === 'onboarding'
+                  ? 'Đã lưu xác nhận đối soát của người vận hành.'
+                  : action === 'delete'
+                    ? 'Đã xóa kết nối kênh OTA.'
+                    : 'Đã yêu cầu tắt đồng bộ kênh OTA. Kiểm tra mở bán trực tiếp tại OTA.',
           )
       }
     } catch (failure) {
@@ -169,15 +204,27 @@ export default function ChannelLifecycle({
                 </button>
               </div>
             )}
-            {action === 'activate' && (
+            {['activate', 'onboarding'].includes(action) && channel?.code?.toLowerCase() === 'bookingcom' && (
+              <BookingWorkflow
+                  property={property}
+                workflow={query.data?.readiness?.workflow}
+                busy={busy || Boolean(uncertain)}
+                onAction={workflowAction}
+                onRefresh={() => {
+                  setConfirmed(false)
+                  query.refresh()
+                }}
+              />
+            )}
+            {['activate', 'onboarding'].includes(action) && (
               <div className="channex-channel-readiness">
                 {ready ? (
                   <p className="channex-status channex-status--active">
-                    {labelUi('Đủ điều kiện kích hoạt')}
+                    {labelUi(action === 'onboarding' ? 'Đủ điều kiện ký đối soát' : 'Đủ điều kiện kích hoạt')}
                   </p>
                 ) : (
                   <>
-                    <h3>{labelUi('Chưa thể kích hoạt')}</h3>
+                    <h3>{labelUi(action === 'onboarding' ? 'Cần hoàn tất đối soát' : 'Chưa thể kích hoạt')}</h3>
                     <ul>
                       {(
                         query.data?.readiness?.issues || ['Cần kiểm tra lại cấu hình và ghép nối.']
@@ -207,7 +254,11 @@ export default function ChannelLifecycle({
               <span>
                 {loadingBookings
                   ? tUi('channels.onboarding.loadConfirmation')
-                  : labelUi('Tôi đã kiểm tra ghép nối và hiểu tác động của thao tác này.')}
+                  : action === 'onboarding'
+                    ? labelUi(
+                        'Tôi đã đối chiếu đầy đủ booking tương lai, tồn phòng và xác minh giao nhận OTA trên Dashboard cùng hồ sơ khách sạn.',
+                      )
+                    : labelUi('Tôi đã kiểm tra ghép nối và hiểu tác động của thao tác này.')}
               </span>
             </label>
             <div className="channex-editor-actions">

@@ -1,60 +1,54 @@
-import { t as tUi, tr as labelUi, useI18n } from '../../../../shared/i18n/useI18n.js'
+import { tr as labelUi, useI18n } from '../../../../shared/i18n/useI18n.js'
 import { useSearchParams } from 'react-router-dom'
-import { useRef } from 'react'
 import {
-  ArrowRight,
-  BedDouble,
-  CheckCircle2,
-  Clock3,
-  Info,
-  LayoutDashboard,
-  Link2,
-  RefreshCw,
-  Settings2,
-  ShieldCheck,
+  ArrowRight, BedDouble, Clock3, Info, LayoutDashboard, Link2,
+  ListChecks, RadioTower, RefreshCw, Settings2,
 } from 'lucide-react'
 import LinkedChannexTools from '../../../manager/channex/components/LinkedChannexTools'
 import { useChannels } from '../useChannels'
-import { useRevealActive } from '../../components/useRevealActive'
-import { integrationState, integrationTab } from '../integration'
+import { integrationTab } from '../integration'
 import { connectionStatus } from '../presentation'
 import { ChannelWorkspace } from './OTA'
 import { HistoryWorkspace } from './OTAHistory'
 import { ClientChannelWorkspace } from './ClientChannels'
+import IntegrationOverview from './IntegrationOverview.jsx'
+import ChannelMappingBoard from './ChannelMappingBoard.jsx'
 import '../IntegrationWorkspace.css'
 
 const tabs = [
-  ['overview', 'Tổng quan & hướng dẫn', LayoutDashboard],
-  ['connection', 'Kết nối & ghép phòng', BedDouble],
-  ['channels', 'Kênh bán phòng', Link2],
-  ['history', 'Lịch sử đồng bộ', Clock3],
+  // ['overview', 'Tổng quan', 'Bắt đầu tại đây', LayoutDashboard],
+  // ['connection', 'Kết nối', 'Liên kết khách sạn', Link2],
+  ['mapping', 'Phòng & giá', 'Ghép phòng, đặt giá', BedDouble],
+  // ['channels', 'Kênh OTA', 'Thiết lập kênh bán', RadioTower],
+  // ['operations', 'Đối soát & đồng bộ', 'Chuẩn bị mở bán', ListChecks],
+  // ['history', 'Lịch sử', 'Theo dõi & xử lý', Clock3],
 ]
+const descriptions = {
+  connection: 'Liên kết đúng khách sạn Channex và bật tiếp nhận đặt phòng trước khi thiết lập OTA.',
+  mapping: 'Chọn hạng phòng và gói giá PMS tương ứng với Channel Manager, kiểm tra tỷ lệ bán và giá dự kiến gửi.',
+  channels: 'Cấp quyền trên Extranet, kiểm tra đầy đủ mapping và ARI theo khoảng ngày đã chọn trước khi xác nhận kích hoạt.',
+  operations: 'Đối chiếu booking có sẵn và tồn phòng trước khi gửi ARI. Sau kích hoạt, kiểm tra booking kéo về và đối soát lại.',
+  history: 'Xem từng yêu cầu, xử lý booking cần đối soát và thử lại tác vụ được phép.',
+  advanced: 'Danh mục và dữ liệu Channex dành cho người có quyền quản trị.',
+}
 
 export default function IntegrationWorkspace({
-  pms,
-  basePath = '/id/settings?section=channels',
-  embedded = false,
-  initialTab = 'overview',
-  hideHeading = false,
+  pms, basePath = '/id/settings?section=channels', embedded = false,
+  initialTab = 'overview', hideHeading = false,
 }) {
   useI18n()
   const [params, setParams] = useSearchParams()
   const manager = ['SUPER_ADMIN', 'SYSTEM_MANAGER'].includes(pms.user?.globalRole)
   const requested = params.get('tab') || initialTab
-  const tab =
-    params.has('success') || params.has('channel_id') || params.has('token')
-      ? 'channels'
-      : manager && requested === 'advanced'
-        ? 'advanced'
-        : integrationTab(requested)
-  const tabsRef = useRef(null)
-  useRevealActive(tabsRef, tab)
-  const visibleTabs = manager
-    ? [...tabs, ['advanced', 'Dữ liệu Channex nâng cao', Settings2]]
-    : tabs
+  const tab = params.has('success') || params.has('channel_id') || params.has('token')
+    ? 'channels' : manager && requested === 'advanced' ? 'advanced' : integrationTab(requested)
   const query = useChannels(pms.requestTenant, pms.tenantId)
-  const state = integrationState(query.data || {})
-  const status = connectionStatus(query.data?.connection)
+  const connection = query.data?.connection
+  const status = connectionStatus(connection)
+  const writeAccess = pms.access('channels.write', 'OTA_SYNC', true)
+  const canWrite = writeAccess.allowed
+  const activeTab = tabs.find(([id]) => id === tab)
+  const workspaceKey = `${pms.tenantId}:${pms.user?.id}:${pms.authGeneration}:${tab}`
   const path = (value) => basePath + (basePath.includes('?') ? '&' : '?') + 'tab=' + value
   function selectTab(value) {
     setParams((previous) => {
@@ -64,300 +58,72 @@ export default function IntegrationWorkspace({
     })
   }
   const props = {
-    pms,
-    embedded: true,
-    query,
-    connectionPath: path('connection'),
-    historyPath: path('history'),
-    channelsPath: path('channels'),
+    pms, embedded: true, query,
+    connectionPath: path('connection'), historyPath: path('history'), channelsPath: path('channels'),
   }
   return (
-    <div className="ota-integration">
-      <header className="ota-integration-heading">
-        {!hideHeading && (
-          <div>
-            {embedded ? <h2>{tUi('nav.channels')}</h2> : <h1>{tUi('nav.channels')}</h1>}
-            <p>
-              Kết nối, quản lý kênh bán và đồng bộ với PMS của{' '}
-              {pms.tenant?.name || labelUi('khách sạn đang chọn')}.
-            </p>
-          </div>
-        )}
-        <div className="ota-page-actions">
-          {query.data && (
-            <span className={`ota-status ota-status--${status.tone}`}>
-              {status.label}
-              {query.data.connection &&
-                ` · ${query.data.connection.environment === 'production' ? 'Vận hành' : 'Thử nghiệm'}`}
-            </span>
-          )}
-          <button
-            type="button"
-            className="ota-button ota-button--secondary"
-            disabled={query.loading || pms.pendingRequests?.writes > 0}
-            onClick={query.refresh}
-          >
-            <RefreshCw size={16} aria-hidden="true" />
-            {query.loading ? tUi('common.loading') : tUi('common.reload')}
+    <div className="ota-integration ota-hub">
+      <header className="ota-hub-header">
+        <div className="ota-hub-identity">
+          <span className="ota-hub-brand" aria-hidden="true"><RadioTower size={24} /></span>
+          {/* <div>
+            <span className="ota-hub-eyebrow">{labelUi('KẾT NỐI PHÂN PHỐI')}</span>
+            {!hideHeading
+              ? embedded ? <h2>Kênh phân phối</h2> : <h1>Kênh phân phối</h1>
+              : <strong className="ota-hub-hotel-name">{pms.tenant?.name || labelUi('Khách sạn đang chọn')}</strong>}
+            {!hideHeading && <p>{pms.tenant?.name || labelUi('Thiết lập và vận hành kênh bán phòng')}</p>}
+          </div> */}
+        </div>
+        <div className="ota-hub-header-actions">
+          {query.data && <span className={`ota-status ota-status--${status.tone}`}>Channex · {labelUi(status.label)}</span>}
+          {connection && <span className={`ota-hub-environment ${connection.environment === 'production' ? 'is-production' : ''}`}>{labelUi(connection.environment === 'production' ? 'Vận hành' : 'Thử nghiệm')}</span>}
+          <button type="button" className="ota-hub-refresh" disabled={query.loading || pms.pendingRequests?.writes > 0} onClick={query.refresh} aria-label={labelUi('Tải lại trạng thái OTA')}>
+            <RefreshCw size={17} aria-hidden="true" className={query.loading ? 'ota-spin' : ''} />
+            <span>{labelUi('Tải lại')}</span>
           </button>
         </div>
       </header>
-      <nav
-        ref={tabsRef}
-        className="ota-integration-tabs"
-        aria-label={labelUi('Channex và kênh OTA')}
-      >
-        {visibleTabs.map(([id, label, Icon]) => (
-          <button
-            type="button"
-            key={id}
-            aria-current={tab === id ? 'page' : undefined}
-            className={tab === id ? 'is-active' : ''}
-            onClick={() => selectTab(id)}
-          >
-            <Icon size={16} aria-hidden="true" />
-            {labelUi(label)}
+      {/* <nav className="ota-hub-navigation" aria-label={labelUi('Channex và kênh OTA')}>
+        {tabs.map(([id, name, hint, Icon], index) => (
+          <button type="button" key={id} className={tab === id ? 'is-active' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => selectTab(id)}>
+            <span className="ota-hub-nav-icon"><Icon size={18} aria-hidden="true" /></span>
+            <span><strong>{labelUi(name)}</strong><small>{labelUi(hint)}</small></span>
+            {index > 0 && index < 5 && <span className="ota-hub-nav-number" aria-hidden="true">0{index}</span>}
           </button>
         ))}
-      </nav>
-      {tab === 'overview' && (
-        <>
-          {query.loading ? (
-            <p role="status" className="ota-state">
-              {labelUi('Đang kiểm tra trạng thái kết nối…')}
-            </p>
-          ) : query.error ? (
-            <div className="ota-notice ota-notice--error" role="alert">
-              <Info size={18} aria-hidden="true" />
-              <span>{query.error}</span>
-              <button type="button" className="ota-button" onClick={query.refresh}>
-                {tUi('common.retry')}
-              </button>
-            </div>
-          ) : (
-            query.data && (
-              <>
-                <section
-                  className="ota-integration-summary"
-                  aria-label={labelUi('Tình trạng đồng bộ')}
-                >
-                  <article>
-                    <ShieldCheck size={20} aria-hidden="true" />
-                    <div>
-                      <strong>
-                        {state.connected
-                          ? labelUi('Đã xác minh kết nối')
-                          : labelUi('Chưa kết nối Channex')}
-                      </strong>
-                      <p>
-                        {state.connected
-                          ? query.data.connection.active
-                            ? query.data.connection.inventoryReconciledAt
-                              ? labelUi('Sẵn sàng trao đổi dữ liệu')
-                              : tUi('channels.onboarding.required')
-                            : labelUi('Kết nối đang tạm dừng')
-                          : labelUi('Bắt đầu bằng việc liên kết khách sạn')}
-                      </p>
-                    </div>
-                  </article>
-                  <article>
-                    <BedDouble size={20} aria-hidden="true" />
-                    <div>
-                      <strong>
-                        {state.mapped}/{state.total} loại phòng đã ghép
-                      </strong>
-                      <p>
-                        {state.total
-                          ? labelUi('Chỉ các ghép nối đang bật được gửi giá')
-                          : labelUi('Thêm loại phòng PMS để bắt đầu')}
-                      </p>
-                    </div>
-                  </article>
-                  <article>
-                    <RefreshCw size={20} aria-hidden="true" />
-                    <div>
-                      <strong>{state.pending.length} yêu cầu đang xử lý</strong>
-                      <p>
-                        {state.bookingReviewCount
-                          ? tUi('channels.review.count', { count: state.bookingReviewCount })
-                          : state.failed.length
-                            ? `${state.failed.length} yêu cầu cần kiểm tra`
-                            : state.latest?.status === 'succeeded'
-                              ? labelUi('Lần đồng bộ gần nhất thành công')
-                              : tUi('channels.refreshHint')}
-                      </p>
-                    </div>
-                  </article>
-                </section>
-                <section
-                  className="ota-panel ota-integration-guide"
-                  aria-labelledby="ota-guide-title"
-                >
-                  <div>
-                    <h3 id="ota-guide-title">{labelUi('Thiết lập theo từng bước')}</h3>
-                    <p>
-                      {labelUi(
-                        'Giá và phòng trống đi từ PMS lên Channex; đặt phòng mới, thay đổi và hủy đi từ Channex về PMS.',
-                      )}
-                    </p>
-                  </div>
-                  <ol>
-                    <li>
-                      <span>
-                        {state.connected ? <CheckCircle2 size={20} aria-hidden="true" /> : '1'}
-                      </span>
-                      <div>
-                        <strong>{labelUi('Kết nối khách sạn')}</strong>
-                        <p>
-                          {labelUi(
-                            'Chọn khách sạn từ tài khoản có sẵn, hoặc nhập thông tin Channex một lần.',
-                          )}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        className="ota-button"
-                        onClick={() => selectTab('connection')}
-                      >
-                        {state.connected ? labelUi('Xem kết nối') : labelUi('Bắt đầu')}
-                        <ArrowRight size={15} aria-hidden="true" />
-                      </button>
-                    </li>
-                    <li>
-                      <span>
-                        {state.mapped > 0 ? <CheckCircle2 size={20} aria-hidden="true" /> : '2'}
-                      </span>
-                      <div>
-                        <strong>{labelUi('Ghép phòng theo tên')}</strong>
-                        <p>
-                          {labelUi('Chọn loại phòng PMS, loại phòng Channex và gói giá tương ứng.')}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        className="ota-button"
-                        onClick={() => selectTab('connection')}
-                      >
-                        {labelUi('Ghép phòng')}
-                        <ArrowRight size={15} aria-hidden="true" />
-                      </button>
-                    </li>
-                    <li>
-                      <span>3</span>
-                      <div>
-                        <strong>{labelUi('Liên kết kênh bán phòng')}</strong>
-                        <p>
-                          {labelUi(
-                            'Thêm Booking.com, Airbnb và các kênh khác; kiểm tra trước khi kích hoạt.',
-                          )}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        className="ota-button"
-                        onClick={() => selectTab('channels')}
-                      >
-                        {labelUi('Quản lý kênh')}
-                        <ArrowRight size={15} aria-hidden="true" />
-                      </button>
-                    </li>
-                    <li>
-                      <span>
-                        {state.ready ? <CheckCircle2 size={20} aria-hidden="true" /> : '4'}
-                      </span>
-                      <div>
-                        <strong>{tUi('channels.onboarding.title')}</strong>
-                        <p>{tUi('channels.onboarding.guide')}</p>
-                      </div>
-                      <button
-                        type="button"
-                        className="ota-button"
-                        onClick={() => selectTab('connection')}
-                      >
-                        {tUi('channels.onboarding.open')}
-                        <ArrowRight size={15} aria-hidden="true" />
-                      </button>
-                    </li>
-                  </ol>
-                  <div className="ota-integration-actions">
-                    <button
-                      type="button"
-                      className="ota-button ota-button--primary"
-                      onClick={() => selectTab(state.next)}
-                    >
-                      {state.ready
-                        ? labelUi('Quản lý kênh bán phòng')
-                        : labelUi('Tiếp tục thiết lập')}
-                      <ArrowRight size={16} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="ota-button"
-                      onClick={() => selectTab('history')}
-                    >
-                      {labelUi('Xem kết quả đồng bộ')}
-                    </button>
-                  </div>
-                </section>
-                {state.bookingReviewCount > 0 && (
-                  <div className="ota-notice ota-notice--info" role="status">
-                    <Info size={18} aria-hidden="true" />
-                    <span>
-                      {tUi('channels.review.notice', { count: state.bookingReviewCount })}
-                    </span>
-                    <button
-                      type="button"
-                      className="ota-button ota-button--small"
-                      onClick={() => selectTab('history')}
-                    >
-                      {labelUi('Xem đặt phòng cần xử lý')}
-                    </button>
-                  </div>
-                )}
-                {state.failed.length > 0 && (
-                  <div className="ota-notice ota-notice--info" role="status">
-                    <Info size={18} aria-hidden="true" />
-                    <span>
-                      {labelUi(
-                        'Có yêu cầu chưa hoàn tất. Mở lịch sử để xem nguyên nhân và thử lại.',
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      className="ota-button ota-button--small"
-                      onClick={() => selectTab('history')}
-                    >
-                      {labelUi('Kiểm tra')}
-                    </button>
-                  </div>
-                )}
-              </>
-            )
-          )}
-        </>
-      )}
-      {tab === 'connection' && <ChannelWorkspace {...props} />}
-      {tab === 'channels' && (
-        <ClientChannelWorkspace {...props} settingsPath={path('connection')} />
-      )}
-      {tab === 'history' && <HistoryWorkspace {...props} />}
-      {tab === 'advanced' &&
-        (query.loading ? (
-          <p role="status">{labelUi('Đang tải kết nối…')}</p>
-        ) : query.data?.connection?.credentialsConfigured ? (
-          <LinkedChannexTools pms={pms} connection={query.data.connection} />
-        ) : (
-          <div className="ota-notice ota-notice--info">
-            <Info size={18} aria-hidden="true" />
-            <span>
-              {query.error ||
-                labelUi('Liên kết khách sạn Channex trước khi mở phòng, gói giá và đặt phòng.')}
-            </span>
-            <button type="button" className="ota-button" onClick={() => selectTab('connection')}>
-              {labelUi('Mở kết nối')}
-            </button>
+      </nav> */}
+      <div className="ota-hub-content">
+        <ChannelMappingBoard key={workspaceKey} pms={pms} onSaved={query.refresh} />
+        {/* {tab !== 'overview' && (
+          <div className="ota-hub-page-intro">
+            <div><span className="ota-hub-eyebrow">{labelUi('THIẾT LẬP & VẬN HÀNH')}</span><h2>{labelUi(activeTab?.[1] || 'Dữ liệu Channex nâng cao')}</h2><p>{labelUi(descriptions[tab])}</p></div>
+            <button type="button" className="ota-hub-text-button" onClick={() => selectTab('overview')}>{labelUi('Xem lộ trình')}<ArrowRight size={15} aria-hidden="true" /></button>
           </div>
-        ))}
+        )}
+        {['overview', 'advanced'].includes(tab) && query.loading ? (
+          <div className="ota-hub-loading" role="status"><RefreshCw size={22} className="ota-spin" aria-hidden="true" /><p>{labelUi('Đang tải thiết lập của khách sạn…')}</p></div>
+        ) : ['overview', 'advanced'].includes(tab) && query.error ? (
+          <div className="ota-notice ota-notice--error" role="alert"><Info size={19} aria-hidden="true" /><span>{query.error}</span><button type="button" className="ota-button" onClick={query.refresh}>{labelUi('Thử lại')}</button></div>
+        ) : query.data && (
+          <>
+            {tab === 'overview' && <>
+              {!canWrite && <p className="ota-hub-view-only">{labelUi(writeAccess.message || 'Bạn đang ở chế độ xem. Chủ khách sạn hoặc người có quyền hỗ trợ có thể thay đổi thiết lập.')}</p>}
+              <IntegrationOverview snapshot={query.data} canWrite={canWrite} onSelect={selectTab} />
+            </>}
+            {tab === 'advanced' && (connection?.credentialsConfigured
+              ? <LinkedChannexTools pms={pms} connection={connection} />
+              : <div className="ota-hub-prerequisite"><Link2 size={24} aria-hidden="true" /><h3>{labelUi('Liên kết khách sạn trước')}</h3><p>{labelUi('Cần kết nối Channex để mở danh mục và dữ liệu nâng cao.')}</p><button type="button" className="ota-hub-primary" onClick={() => selectTab('connection')}>{labelUi('Mở kết nối')}<ArrowRight size={16} aria-hidden="true" /></button></div>)}
+          </>
+        )}
+            {['connection', 'operations'].includes(tab) && <ChannelWorkspace key={workspaceKey} {...props} section={tab} />}
+            {tab === 'mapping' && <ChannelMappingBoard key={workspaceKey} pms={pms} onSaved={query.refresh} />}
+            {tab === 'channels' && <ClientChannelWorkspace key={workspaceKey} {...props} settingsPath={path('connection')} />}
+            {tab === 'history' && <HistoryWorkspace {...props} />} */}
+      </div>
+      {/* <footer className="ota-hub-footer">
+        <p>{labelUi('Giá và tồn phòng được quản lý tại PMS. Trạng thái giao nhận OTA được kiểm tra riêng từng kênh.')}</p>
+        {manager && <button type="button" className="ota-hub-text-button" aria-current={tab === 'advanced' ? 'page' : undefined} onClick={() => selectTab('advanced')}><Settings2 size={15} aria-hidden="true" />{labelUi('Dữ liệu Channex nâng cao')}</button>}
+      </footer> */}
     </div>
   )
 }

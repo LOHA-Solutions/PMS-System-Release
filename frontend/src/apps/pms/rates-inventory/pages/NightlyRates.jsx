@@ -1,3 +1,4 @@
+import CrudPopup from '../../components/CrudPopup.jsx'
 import { decimalInput } from '../../../../shared/lib/number.js'
 import DateInput from '../../../../shared/components/DateInput.jsx'
 import { formatDate } from '../../../../shared/lib/date.js'
@@ -199,7 +200,7 @@ function NightlyEditor() {
             {labelUi('Bạn có quyền xem. Cần quyền quản lý để thay đổi giá hoặc khóa phòng.')}
           </p>
         )}
-        <form
+        <CrudPopup title="Thiết lập giá trực tiếp theo ngày" busy={busy} error={error} onOpen={() => { setError(''); setNotice(''); setPreview(null) }} closeWhen={Boolean(shownPreview)}><form
           onSubmit={(event) => {
             event.preventDefault()
             previewRate()
@@ -271,7 +272,7 @@ function NightlyEditor() {
               </button>
             </div>
           </fieldset>
-        </form>
+        </form></CrudPopup>
         {shownPreview && (
           <section className="rates-notice" aria-label="Xem trước cập nhật giá">
             <h3>Xem trước cập nhật giá</h3>
@@ -390,7 +391,7 @@ function NightlyEditor() {
             {notice}
           </p>
         )}
-        <form
+        <CrudPopup title="Khóa phòng theo ngày" busy={busy} error={error} onOpen={() => { setError(''); setNotice(''); setPreview(null) }} closeWhen={feedbackGroup === 'blocks' && Boolean(notice)}><form
           onSubmit={(event) => {
             event.preventDefault()
             run(
@@ -451,7 +452,7 @@ function NightlyEditor() {
               </button>
             </div>
           </fieldset>
-        </form>
+        </form></CrudPopup>
         <div className="rates-section-heading">
           <h3>{labelUi('Các khoảng khóa phòng')}</h3>
           <span className="rates-muted">{roomBlocks.length} khoảng đã cấu hình</span>

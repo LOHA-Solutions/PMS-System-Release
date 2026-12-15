@@ -12,7 +12,8 @@ export default function RateModeNav({ current, busy = false, context }) {
     ? '?' + writeRateParams(new URLSearchParams(search), context)
     : search
   return (
-    <nav className="rate-mode-nav" data-rate-nav="" aria-label={labelUi('Chế độ quản lý giá')}>
+    <nav className="rate-mode-nav" data-rate-nav="" aria-label={labelUi('Chế độ quản lý giá')} 
+    style={{ display: 'none', justifyContent: 'center' }}>
       <ul>
         {RATE_MODES.map((mode) => {
           const body = (

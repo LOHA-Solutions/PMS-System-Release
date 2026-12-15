@@ -1,3 +1,4 @@
+import FormDialog from '../../components/FormDialog.jsx'
 import { decimalInput } from '../../../../shared/lib/number.js'
 import { formatDate } from '../../../../shared/lib/date.js'
 import DateInput from '../../../../shared/components/DateInput.jsx'
@@ -389,7 +390,7 @@ function CommissionPage({ pms }) {
 
       {form && (
         <section className="domain-panel" aria-labelledby="commission-form-title">
-          <form onSubmit={submit} aria-busy={busy}>
+          <FormDialog title={formTitles[form.mode]} busy={busy} error={error} onClose={close}><form onSubmit={submit} aria-busy={busy}>
             <h2 id="commission-form-title">
               {labelUi(formTitles[form.mode])} · {form.record.guestName}
             </h2>
@@ -717,7 +718,7 @@ function CommissionPage({ pms }) {
                         : labelUi('Ghi phiếu chi')}
               </button>
             </div>
-          </form>
+          </form></FormDialog>
         </section>
       )}
 

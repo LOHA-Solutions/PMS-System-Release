@@ -126,6 +126,14 @@ def load_config(environ=None, *, env_file=BACKEND_DIR / ".env"):
     default_origins = (
         "http://localhost:5173,http://127.0.0.1:5173" if environment != "production" else ""
     )
+    try:
+        ari_interval = int(values.get("CHANNEX_ARI_BATCH_INTERVAL_SECONDS", "13"))
+        if not 13 <= ari_interval <= 3600:
+            raise ValueError
+    except (ValueError, TypeError):
+        raise ConfigurationError(
+            "CHANNEX_ARI_BATCH_INTERVAL_SECONDS must be between 13 and 3600."
+        ) from None
     return {
         "APP_ENV": environment,
         "DEBUG": False,
@@ -136,6 +144,8 @@ def load_config(environ=None, *, env_file=BACKEND_DIR / ".env"):
         "CHANNEX_MANAGER_API_KEY_STAGING": values.get("CHANNEX_MANAGER_API_KEY_STAGING"),
         "CHANNEX_MANAGER_API_KEY_PRODUCTION": values.get("CHANNEX_MANAGER_API_KEY_PRODUCTION"),
         "CHANNEX_WEBHOOK_BASE_URL": webhook_base_url(values.get("CHANNEX_WEBHOOK_BASE_URL")),
+        "CHANNEX_PRODUCTION_CERTIFIED": values.get("CHANNEX_PRODUCTION_CERTIFIED") == "true",
+        "CHANNEX_ARI_BATCH_INTERVAL_SECONDS": ari_interval,
         "CONTACT_SMTP_HOST": values.get("CONTACT_SMTP_HOST"),
         "CONTACT_SMTP_PORT": values.get("CONTACT_SMTP_PORT"),
         "CONTACT_SMTP_SECURITY": values.get("CONTACT_SMTP_SECURITY", "starttls"),

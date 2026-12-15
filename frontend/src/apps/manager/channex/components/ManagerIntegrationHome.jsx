@@ -14,12 +14,18 @@ export default function ManagerIntegrationHome() {
   const query = useChannexQuery(getManagerChannels, 'hotels')
   const [params, setParams] = useSearchParams()
   const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('all')
   const selected = params.get('hotel') || ''
   const hotels = query.data?.hotels || []
-  const rows = hotels.filter((hotel) =>
-    `${hotel.name} ${hotel.city || ''}`
-      .toLocaleLowerCase('vi')
-      .includes(search.toLocaleLowerCase('vi')),
+  const rows = hotels.filter(
+    (hotel) =>
+      `${hotel.name} ${hotel.city || ''}`
+        .toLocaleLowerCase('vi')
+        .includes(search.toLocaleLowerCase('vi')) &&
+      (filter === 'all' ||
+        (filter === 'unconnected'
+          ? !hotel.connection?.verifiedAt
+          : hotel.mappingCount < hotel.roomTypeCount)),
   )
   function choose(tenantId) {
     setParams((previous) => {
@@ -29,11 +35,21 @@ export default function ManagerIntegrationHome() {
       next.delete('tab')
       return next
     })
+    if (!tenantId) query.refresh()
   }
   return (
     <div className="manager-channex manager-ota">
       <section className="manager-panel channex-hotel-picker">
         <div className="channex-section-heading">
+          <div>
+            <span className="ota-hub-eyebrow">{labelUi('HỖ TRỢ KHÁCH HÀNG')}</span>
+            <h2>{labelUi('Thiết lập Channex & Kênh OTA')}</h2>
+            <p>
+              {labelUi(
+                'Chọn khách sạn → kết nối → ghép phòng & giá → đối soát → kiểm tra kênh OTA.',
+              )}
+            </p>
+          </div>
           <button
             type="button"
             className="manager-button"
@@ -76,6 +92,36 @@ export default function ManagerIntegrationHome() {
               </label>
             )}
           </div>
+          {!selected && (
+            <div
+              className="channex-sales-filters"
+              aria-label={labelUi('Lọc khách sạn cần thiết lập')}
+            >
+              {[
+                ['all', 'Tất cả khách sạn', hotels.length],
+                [
+                  'unconnected',
+                  'Chưa xác minh kết nối',
+                  hotels.filter((hotel) => !hotel.connection?.verifiedAt).length,
+                ],
+                [
+                  'incomplete',
+                  'Chưa ghép đủ phòng',
+                  hotels.filter((hotel) => hotel.mappingCount < hotel.roomTypeCount).length,
+                ],
+              ].map(([id, name, count]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="manager-button"
+                  aria-pressed={filter === id}
+                  onClick={() => setFilter(id)}
+                >
+                  {labelUi(name)} <strong>{count}</strong>
+                </button>
+              ))}
+            </div>
+          )}
           {!selected && (
             <ul className="channex-hotel-list">
               {rows.map((hotel) => {

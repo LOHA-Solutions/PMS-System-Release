@@ -1,3 +1,4 @@
+import FormDialog from '../../components/FormDialog.jsx'
 import { decimalInput } from '../../../../shared/lib/number.js'
 import { phoneInput, phonePattern } from '../../../../shared/lib/phone.js'
 import { emailInput, emailPattern, taxIdPattern } from '../../../../shared/lib/validation.js'
@@ -318,7 +319,7 @@ function MasterEditor({ catalog, data, pms, refreshed }) {
             type="button"
             className="primary inventory-icon-button"
             disabled={busy}
-            aria-expanded={editing}
+            aria-haspopup="dialog"
             aria-controls={formId}
             onClick={(event) => edit({}, event)}
           >
@@ -339,7 +340,7 @@ function MasterEditor({ catalog, data, pms, refreshed }) {
         </p>
       )}
       {canWrite && draft && (
-        <form
+        <FormDialog title={definition.title} busy={busy} error={error} onClose={close}><form
           id={formId}
           ref={formRef}
           className="inventory-form inventory-settings-editor"
@@ -510,7 +511,7 @@ function MasterEditor({ catalog, data, pms, refreshed }) {
               </button>
             </footer>
           </fieldset>
-        </form>
+        </form></FormDialog>
       )}
       <div className="inventory-settings-filters">
         <label className="inventory-settings-search">
@@ -719,7 +720,7 @@ function ServiceStockEditor({ data, pms, refreshed }) {
             type="button"
             className="primary inventory-icon-button"
             disabled={busy || missingCatalogs}
-            aria-expanded={editing}
+            aria-haspopup="dialog"
             aria-controls={formId}
             onClick={(event) => edit(null, event)}
           >
@@ -745,7 +746,7 @@ function ServiceStockEditor({ data, pms, refreshed }) {
         </p>
       )}
       {canWrite && draft && (
-        <form
+        <FormDialog title="Định mức vật tư" busy={busy} error={error} onClose={close}><form
           id={formId}
           ref={formRef}
           className="inventory-form inventory-settings-editor"
@@ -858,7 +859,7 @@ function ServiceStockEditor({ data, pms, refreshed }) {
               </button>
             </footer>
           </fieldset>
-        </form>
+        </form></FormDialog>
       )}
       {recipes.length ? (
         <div

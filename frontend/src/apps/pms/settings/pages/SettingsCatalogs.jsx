@@ -1,3 +1,4 @@
+import FormDialog from '../../components/FormDialog.jsx'
 import { emailInput, emailPattern } from '../../../../shared/lib/validation.js'
 import { catalogNumericInput } from './catalogForm.js'
 import React, { useEffect, useId, useRef, useState } from 'react'
@@ -118,6 +119,7 @@ export function MasterGrid({
   transform,
   activation = false,
   searchable = false,
+  onRowOpen,
 }) {
   useI18n()
   const pms = usePms()
@@ -144,7 +146,7 @@ export function MasterGrid({
   const categoryOptions = fields.find((field) => field.key === 'category')?.options
   const blank = () =>
     Object.fromEntries(
-      fields.map((field) => [field.key, field.default ?? (field.type === 'number' ? 0 : '')]),
+      fields.filter((field) => !field.readOnly).map((field) => [field.key, field.default ?? (field.type === 'number' ? 0 : '')]),
     )
   const optionsFor = (field) => [
     ...(field.options || []),
@@ -185,7 +187,7 @@ export function MasterGrid({
         delete item.code
       }
       for (const field of fields)
-        if (field.type === 'number')
+        if (field.type === 'number' && !field.readOnly)
           item[field.key] = catalogNumericInput(field.key, item[field.key])
       if (!editing && item.id && (pms[catalog] || []).some((row) => row.id === item.id))
         throw new Error(tUi('settings.duplicateCode'))
@@ -304,7 +306,7 @@ export function MasterGrid({
       )}
 
       {canWrite && draft && (
-        <form className="pms-catalog-editor" onSubmit={save} data-workspace-draft>
+        <FormDialog title={title} busy={busy} error={error} onClose={closeEditor}><form className="pms-catalog-editor" onSubmit={save} data-workspace-draft>
           <fieldset disabled={busy}>
             <div className="pms-catalog-editor-heading">
               <h3>
@@ -321,7 +323,7 @@ export function MasterGrid({
               </button>
             </div>
             <div className="pms-catalog-form-grid">
-              {fields.map((field, index) => (
+              {fields.filter((field) => !field.readOnly).map((field, index) => (
                 <div
                   className={`pms-catalog-field${field.key === 'roomNumbers' ? ' is-wide' : ''}${field.type === 'checkbox' ? ' is-checkbox' : ''}`}
                   key={field.key}
@@ -365,7 +367,7 @@ export function MasterGrid({
                             type="button"
                             className="pms-catalog-button"
                             aria-label={tUi('settings.addOption', { field: labelUi(field.label) })}
-                            aria-expanded={newOption?.key === field.key}
+                            aria-haspopup="dialog"
                             disabled={Boolean(newOption)}
                             onClick={() => {
                               setNewOption({ key: field.key, name: '' })
@@ -378,7 +380,7 @@ export function MasterGrid({
                         )}
                       </div>
                       {newOption?.key === field.key && (
-                        <div className="pms-catalog-create-option">
+                        <FormDialog title={labelUi(field.label)} busy={busy} error={error} onClose={() => setNewOption(null)}><div className="pms-catalog-create-option">
                           <label htmlFor={`${formId}-${field.key}-new`}>
                             {tUi('settings.addOption', { field: labelUi(field.label) })}
                           </label>
@@ -420,7 +422,7 @@ export function MasterGrid({
                               {tUi('common.save')}
                             </button>
                           </div>
-                        </div>
+                        </div></FormDialog>
                       )}
                     </>
                   ) : (
@@ -430,7 +432,7 @@ export function MasterGrid({
                       type={field.type === 'number' ? 'text' : field.type || 'text'}
                       inputMode={
                         field.type === 'number'
-                          ? field.key === 'capacity'
+                          ? ['capacity', 'adults', 'children'].includes(field.key)
                             ? 'numeric'
                             : 'decimal'
                           : undefined
@@ -438,7 +440,7 @@ export function MasterGrid({
                       required={field.type === 'number' || field.key === 'name'}
                       pattern={
                         field.type === 'number'
-                          ? field.key === 'capacity'
+                          ? ['capacity', 'adults', 'children'].includes(field.key)
                             ? '[0-9]+'
                             : '[0-9]{1,15}([.][0-9]{1,4})?'
                           : field.key === 'name'
@@ -489,7 +491,7 @@ export function MasterGrid({
               disabled={Boolean(newOption)}
             />
           </fieldset>
-        </form>
+        </form></FormDialog>
       )}
 
       {searchable && (
@@ -555,7 +557,11 @@ export function MasterGrid({
                             : undefined
                       }
                     >
-                      {renderValue(row, field)}
+                      {field.openDetails && onRowOpen ? (
+                        <button type="button" className="pms-catalog-detail-link"
+                          aria-label={`${labelUi(field.key === 'roomNumbers' ? 'Danh sách phòng của' : 'Chi tiết loại phòng')} ${row.name}`}
+                          onClick={() => onRowOpen(row, field.key)}>{renderValue(row, field)}</button>
+                      ) : renderValue(row, field)}
                     </td>
                   ))}
                   <td>
