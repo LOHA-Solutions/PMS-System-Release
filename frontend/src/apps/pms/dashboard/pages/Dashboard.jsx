@@ -13,40 +13,26 @@ import {
   CheckCircle2,
   AlertCircle,
   ArrowUpRight,
-  Search,
-  X,
   Wallet,
   Receipt,
 } from 'lucide-react'
 import { dashboardLayout, financeSummary, visibleShortcuts } from '../../data/roleProfiles'
 import './Dashboard.css'
+import DashboardBookings from './DashboardBookings.jsx'
 
-// Case- and accent-insensitive matching so "nguyen" finds "Nguyễn".
-const fold = (value) =>
-  String(value ?? '')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/đ/g, 'd')
-const searchText = (booking) =>
-  fold(
-    [booking.id, booking.guest, booking.phone, ...(booking.rooms || [])]
-      .filter((value) => value != null && value !== '')
-      .join(' '),
-  )
 // Reservations task URL contract: task + explicit hotel day.
 const taskLink = (task, date) => `/id/reservations?task=${task}&date=${date}`
 
 export default function Dashboard() {
   useI18n()
-  const { settings, getDashboardReport, workspaceRevision, role, routeAccess } = usePms()
+  const pms = usePms()
+  const { settings, getDashboardReport, workspaceRevision, role, routeAccess } = pms
   const layout = dashboardLayout(role)
   const date = today(settings.timezone)
   const [data, setData] = React.useState(null)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState('')
   const [revision, setRevision] = React.useState(0)
-  const [query, setQuery] = React.useState('')
 
   React.useEffect(() => {
     let mounted = true
@@ -74,15 +60,9 @@ export default function Dashboard() {
     occupied = '—',
     activeRooms = 0,
     chart = [],
-    arrivalBookings = [],
-    departureBookings = [],
   } = data || {}
   const alerts = data?.alerts
   const hasFinance = Boolean(data?.financial)
-  const needle = fold(query.trim())
-  const matches = (booking) => !needle || searchText(booking).includes(needle)
-  const shownArrivals = arrivalBookings.filter(matches)
-  const shownDepartures = departureBookings.filter(matches)
   const finance = financeSummary(data)
   const emptyDetail = loading ? tUi('common.loadingShort') : tUi('dashboard.noData')
   const metricCards = {
@@ -182,8 +162,6 @@ export default function Dashboard() {
     ),
   }
   const shownTasks = layout.tasks.map((key) => taskItems[key]).filter(Boolean)
-  const showArrivals = layout.queues.includes('arrivals')
-  const showDepartures = layout.queues.includes('departures')
   const overviewFirst = layout.order[0] === 'overview'
   const overview = data && (
     <div className={`pms-dashboard-overview${layout.overview.length === 1 ? ' is-single' : ''}`}>
@@ -254,104 +232,7 @@ export default function Dashboard() {
       {data && (
         <>
           {overviewFirst && overview}
-          <section className="pms-dashboard-queues" aria-labelledby="dashboard-queues-title">
-            <div className="pms-dashboard-queue-toolbar">
-              <h2 id="dashboard-queues-title">{labelUi('Khách đến và khách đi hôm nay')}</h2>
-              <div className="pms-dashboard-search">
-                <Search size={16} aria-hidden="true" />
-                <input
-                  type="search"
-                  aria-label={labelUi('Tìm khách đến và khách đi hôm nay')}
-                  placeholder={labelUi('Tên khách, mã đặt phòng, số phòng…')}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-                {query && (
-                  <button
-                    type="button"
-                    aria-label={labelUi('Xóa tìm kiếm')}
-                    onClick={() => setQuery('')}
-                  >
-                    <X size={16} aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-              {needle && (
-                <p className="pms-dashboard-search-result" role="status">
-                  {labelUi('Khớp')} <strong>{shownArrivals.length}</strong>/{arrivalBookings.length}{' '}
-                  {labelUi('khách đến')}
-                  {' · '}
-                  <strong>{shownDepartures.length}</strong>/{departureBookings.length}{' '}
-                  {labelUi('khách đi')}
-                </p>
-              )}
-            </div>
-            <div
-              className={`pms-dashboard-bookings${layout.queues.length === 1 ? ' is-single' : ''}`}
-            >
-              {showArrivals && (
-                <ListContainer
-                  id="arrivals"
-                  title={tUi('dashboard.arrivals')}
-                  shown={shownArrivals.length}
-                  total={arrivalBookings.length}
-                  filtered={Boolean(needle)}
-                  icon={<LogIn size={18} />}
-                  to={taskLink('arrivals', date)}
-                >
-                  {shownArrivals.map((b, index) => (
-                    <ListItem
-                      key={b.id + ':' + index}
-                      booking={b}
-                      time={settings.checkInTime}
-                      status={
-                        b.balance !== undefined
-                          ? tUi('dashboard.balancePrefix') + money(b.balance, b.currency)
-                          : 'Chờ nhận phòng'
-                      }
-                      action="Xem đặt phòng"
-                    />
-                  ))}
-                  <QueueEmpty
-                    total={arrivalBookings.length}
-                    shown={shownArrivals.length}
-                    query={query}
-                  />
-                </ListContainer>
-              )}
-              {showDepartures && (
-                <ListContainer
-                  id="departures"
-                  title={tUi('dashboard.departures')}
-                  shown={shownDepartures.length}
-                  total={departureBookings.length}
-                  filtered={Boolean(needle)}
-                  icon={<LogOut size={18} />}
-                  to={taskLink('departures', date)}
-                >
-                  {shownDepartures.map((b, index) => (
-                    <ListItem
-                      key={b.id + ':' + index}
-                      booking={b}
-                      time={settings.checkOutTime}
-                      status={
-                        b.balance !== undefined
-                          ? tUi('dashboard.balancePrefix') + money(b.balance, b.currency)
-                          : 'Chờ trả phòng'
-                      }
-                      action="Xem thanh toán"
-                      tab="payments"
-                    />
-                  ))}
-                  <QueueEmpty
-                    total={departureBookings.length}
-                    shown={shownDepartures.length}
-                    query={query}
-                  />
-                </ListContainer>
-              )}
-            </div>
-          </section>
+          <DashboardBookings pms={pms} report={data} queues={layout.queues} day={date} />
 
           {!overviewFirst && overview}
         </>
@@ -531,99 +412,5 @@ const TaskItem = ({ icon, title, desc, tone = 'info', to }) => {
       </span>
       <ArrowUpRight size={14} className="pms-dashboard-task-arrow" aria-hidden="true" />
     </Link>
-  )
-}
-
-const QueueEmpty = ({ total, shown, query }) => {
-  useI18n()
-  if (shown) return null
-  return (
-    <p className="pms-dashboard-list-empty">
-      {total
-        ? `${labelUi('Không có khách khớp')} “${query.trim()}”.`
-        : tUi('dashboard.emptyBookings')}
-    </p>
-  )
-}
-
-const ListContainer = ({ id, title, shown, total, filtered, icon, to, children }) => {
-  useI18n()
-  return (
-    <section
-      className="pms-dashboard-panel pms-dashboard-booking-panel"
-      aria-label={labelUi(title)}
-      data-queue={id}
-    >
-      <div className="pms-dashboard-panel-heading">
-        <div className="pms-dashboard-list-title">
-          <span aria-hidden="true">{icon}</span>
-          <h2>{labelUi(title)}</h2>
-          <span
-            className="pms-dashboard-count"
-            aria-label={
-              filtered ? `${shown} / ${total} ${labelUi('khớp tìm kiếm')}` : String(total)
-            }
-          >
-            {filtered ? `${shown}/${total}` : total}
-          </span>
-        </div>
-        <Link className="pms-dashboard-text-link" to={to}>
-          {tUi('dashboard.viewAll')} <ArrowUpRight size={14} aria-hidden="true" />
-        </Link>
-      </div>
-      <div
-        className="pms-dashboard-booking-list"
-        role="region"
-        aria-label={`${labelUi(title)}: ${labelUi('danh sách có thể cuộn')}`}
-        tabIndex={0}
-      >
-        {children}
-      </div>
-    </section>
-  )
-}
-
-const ListItem = ({ booking, time, status, action, tab }) => {
-  useI18n()
-  const { id: bookingId, guest: name = '', rooms = [], checkIn, checkOut, phone } = booking
-  return (
-    <div className="pms-dashboard-booking">
-      <div className="pms-dashboard-guest">
-        <span className="pms-dashboard-avatar" aria-hidden="true">
-          {name.charAt(0)}
-        </span>
-        <div>
-          <strong>{name}</strong>
-          <span className="pms-dashboard-room">
-            {tUi('dashboard.roomPrefix') + rooms.join(', ')}
-          </span>
-          {checkIn && checkOut && (
-            <span className="pms-dashboard-room pms-dashboard-stay">
-              {formatDate(checkIn)}
-              <span aria-hidden="true"> → </span>
-              <span className="pms-dashboard-sr"> {labelUi('đến')} </span>
-              {formatDate(checkOut)}
-            </span>
-          )}
-          {phone && <span className="pms-dashboard-room">{phone}</span>}
-          <span className="pms-dashboard-booking-id">#{bookingId}</span>
-        </div>
-      </div>
-      <div className="pms-dashboard-booking-action">
-        <div className="pms-dashboard-booking-status">
-          <span>
-            <Clock size={12} aria-hidden="true" />
-            {time}
-          </span>
-          <p>{status}</p>
-        </div>
-        <Link
-          to={`/id/reservations?booking=${encodeURIComponent(bookingId)}${tab ? `&tab=${tab}` : ''}`}
-          aria-label={`${action}: ${name}`}
-        >
-          {labelUi(action)}
-        </Link>
-      </div>
-    </div>
   )
 }

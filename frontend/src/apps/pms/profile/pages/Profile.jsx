@@ -2,10 +2,11 @@ import { formatDateTime } from '../../../../shared/lib/date.js'
 import { t as tUi, tr as labelUi, useI18n } from '../../../../shared/i18n/useI18n.js'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { User, Save, Shield, LogOut, Receipt } from 'lucide-react'
+import { User, Save, Shield, LogOut, Receipt, History } from 'lucide-react'
 import { usePms } from '../../data/usePms'
 import { profileName, passwordChangeInput } from './profileForm'
 import OwnerBilling from './OwnerBilling.jsx'
+import ActivityHistory from './ActivityHistory.jsx'
 import './Profile.css'
 
 const emptyPasswords = { currentPassword: '', newPassword: '', confirm: '' }
@@ -28,7 +29,7 @@ function ProfileWorkspace() {
   } = usePms()
   const canViewBilling = access('billing.view', undefined, false).allowed
   const [searchParams, setSearchParams] = useSearchParams()
-  const activeTab = ['security', 'orders'].includes(searchParams.get('tab'))
+  const activeTab = ['security', 'orders', 'activity'].includes(searchParams.get('tab'))
     ? searchParams.get('tab')
     : 'info'
   const [isEditing, setIsEditing] = useState(false),
@@ -144,6 +145,15 @@ function ProfileWorkspace() {
           >
             <Shield size={18} aria-hidden="true" />
             {tUi('profile.password')}
+          </button>
+          <button
+            type="button"
+            aria-pressed={activeTab === 'activity'}
+            disabled={busy}
+            onClick={() => selectTab('activity')}
+          >
+            <History size={18} aria-hidden="true" />
+            {labelUi('Lịch sử thao tác')}
           </button>
           {canViewBilling && (
             <button
@@ -370,6 +380,7 @@ function ProfileWorkspace() {
               </section>
             </>
           )}
+          {activeTab === 'activity' && <ActivityHistory />}
           {activeTab === 'orders' &&
             (canViewBilling ? (
               <OwnerBilling />

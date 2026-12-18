@@ -17,6 +17,7 @@ class RoomType(db.Model):
     bed_type_id = db.Column(db.String(40))
     base_price = db.Column(db.Numeric(19, 4), nullable=False, default=0)
     capacity = db.Column(db.Integer, nullable=False, default=2)
+    # child_capacity = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     active = db.Column(db.Boolean, nullable=False, default=True)
     __table_args__ = (
         UniqueConstraint("tenant_id", "id", name="uq_room_types_tenant_id_id"),
@@ -31,6 +32,9 @@ class RoomType(db.Model):
         ),
         CheckConstraint("base_price >= 0", name="nonnegative_price"),
         CheckConstraint("capacity BETWEEN 1 AND 50", name="valid_capacity"),
+        # CheckConstraint(
+        #     "child_capacity >= 0 AND child_capacity < capacity", name="valid_child_capacity"
+        # ),
     )
 
 
@@ -125,6 +129,46 @@ class DailyRate(db.Model):
             ["tenant_id", "room_type_id"], ["room_types.tenant_id", "room_types.id"]
         ),
         CheckConstraint("price >= 0", name="nonnegative_price"),
+    )
+
+
+class RoomRatePlan(db.Model):
+    __tablename__ = "room_rate_plans"
+    id = db.Column(db.String(40), primary_key=True, default=uid)
+    tenant_id = db.Column(db.String(40), db.ForeignKey("tenants.id"), nullable=False)
+    room_type_id = db.Column(db.String(40), nullable=False)
+    name = db.Column(db.String(120), nullable=False)
+    channel = db.Column(db.String(40), nullable=False)
+    base_price = db.Column(db.Numeric(19, 4), nullable=False)
+    active = db.Column(db.Boolean, nullable=False, default=True)
+    remote_rate_plan_id = db.Column(db.String(36))
+    environment = db.Column(db.String(12))
+    property_id = db.Column(db.String(36))
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id"),
+        UniqueConstraint("tenant_id", "room_type_id", "name"),
+        UniqueConstraint("tenant_id", "environment", "property_id", "remote_rate_plan_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "room_type_id"], ["room_types.tenant_id", "room_types.id"]
+        ),
+        CheckConstraint("base_price > 0", name="positive_price"),
+    )
+
+
+class DailyPlanRate(db.Model):
+    __tablename__ = "daily_plan_rates"
+    id = db.Column(db.String(40), primary_key=True, default=uid)
+    tenant_id = db.Column(db.String(40), db.ForeignKey("tenants.id"), nullable=False)
+    rate_plan_id = db.Column(db.String(40), nullable=False)
+    date = db.Column(db.Date, nullable=False)
+    price = db.Column(db.Numeric(19, 4), nullable=False)
+    stop_sell = db.Column(db.Boolean, nullable=False, default=False)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "rate_plan_id", "date"),
+        ForeignKeyConstraint(
+            ["tenant_id", "rate_plan_id"], ["room_rate_plans.tenant_id", "room_rate_plans.id"]
+        ),
+        CheckConstraint("price > 0", name="positive_price"),
     )
 
 

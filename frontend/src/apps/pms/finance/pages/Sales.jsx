@@ -1,3 +1,4 @@
+import FormDialog from '../../components/FormDialog.jsx'
 import { decimalInput } from '../../../../shared/lib/number.js'
 import { formatDateTime } from '../../../../shared/lib/date.js'
 import { tr as labelUi, t as tUi, useI18n } from '../../../../shared/i18n/useI18n.js'
@@ -423,7 +424,7 @@ export default function Sales() {
           </div>
         </div>
       ) : (
-        <div className={'domain-grid pos-workspace' + (draft ? ' pos-has-catalog' : '')}>
+        <FormDialog title="Hóa đơn dịch vụ" busy={busy || Boolean(posting)} error={error} onClose={() => requestLeave(() => { setReason(''); setEditing(false) })}><div className={'domain-grid pos-workspace' + (draft ? ' pos-has-catalog' : '')}>
           <div className="domain-panel pos-invoice">
             <h2>Hóa đơn dịch vụ · {labels[invoice?.status] || labelUi('Bản nháp mới')}</h2>
             <fieldset
@@ -940,7 +941,7 @@ export default function Sales() {
               )}
             </section>
           )}
-        </div>
+        </div></FormDialog>
       )}
     </div>
   )

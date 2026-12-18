@@ -100,6 +100,11 @@ class AriPreviewView(CommonMethodView):
                         mappings[row["rate_plan_id"]].remote_room_type_id, row["date"]
                     ],
                     "stopSell": row["stop_sell"],
+                    "minStayArrival": row["min_stay_arrival"],
+                    "minStayThrough": row["min_stay_through"],
+                    "maxStay": row["max_stay"],
+                    "closedToArrival": row["closed_to_arrival"],
+                    "closedToDeparture": row["closed_to_departure"],
                 }
                 for row in restrictions
             ],

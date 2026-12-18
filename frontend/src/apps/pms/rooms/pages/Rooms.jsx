@@ -94,9 +94,6 @@ export default function Rooms() {
                 {tUi('common.roomType')}
               </th>
               <th style={{ padding: '16px', color: '#475569', fontWeight: 'bold' }}>
-                {tUi('rooms.area')}
-              </th>
-              <th style={{ padding: '16px', color: '#475569', fontWeight: 'bold' }}>
                 {tUi('rooms.floor')}
               </th>
               <th style={{ padding: '16px', color: '#475569', fontWeight: 'bold' }}>
@@ -109,13 +106,10 @@ export default function Rooms() {
               <tr key={item.id} style={{ borderBottom: '1px solid #e2e8f0' }}>
                 <td style={{ padding: '16px', fontWeight: 'bold', fontSize: '16px' }}>{item.id}</td>
                 <td style={{ padding: '16px', fontSize: '16px' }}>
-                  {tUi('rooms.roomName', { room: item.id })}
+                  {item.name || tUi('rooms.roomName', { room: item.id })}
                 </td>
                 <td style={{ padding: '16px', fontSize: '16px', color: '#64748b' }}>
                   {roomTypes.find((type) => type.id === item.typeId)?.name || tUi('rooms.noType')}
-                </td>
-                <td data-i18n-ignore style={{ padding: '16px', fontSize: '16px' }}>
-                  {roomLocationValue(item.area) ?? tUi('rooms.unassignedArea')}
                 </td>
                 <td data-i18n-ignore style={{ padding: '16px', fontSize: '16px' }}>
                   {roomLocationValue(item.floor) === null

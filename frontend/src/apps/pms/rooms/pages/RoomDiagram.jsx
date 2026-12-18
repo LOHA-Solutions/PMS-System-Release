@@ -163,7 +163,7 @@ export default function RoomDiagram() {
     floor: floorFilter,
   }
   const result = filterRoomDiagram(diagram, filters)
-  const locationGroups = groupRoomsByLocation(result.rooms)
+  const locationGroups = groupRoomsByLocation(result.rooms, { includeArea: false })
   const filtersActive = Boolean(
     search.trim() || typeFilter || areaFilter || floorFilter || statusFilter !== 'all',
   )
@@ -265,8 +265,6 @@ export default function RoomDiagram() {
   }
 
   const locationGroupName = (group) =>
-    (group.area ?? tUi('rooms.unassignedArea')) +
-    ' · ' +
     (group.floor === null
       ? tUi('rooms.unassignedFloor')
       : tUi('rooms.floorName', { floor: group.floor }))

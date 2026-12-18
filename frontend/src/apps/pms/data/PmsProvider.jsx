@@ -921,13 +921,6 @@ export function PmsProvider({ children }) {
   )
   const listPlans = useCallback(() => requestSystem('/api/plans'), [requestSystem])
   const listSystemUsers = useCallback(() => requestSystem('/api/users'), [requestSystem])
-  const getSystemAudit = useCallback(
-    (page = 1, event = '') =>
-      requestSystem(
-        '/api/audit?' + new URLSearchParams({ page, pageSize: 50, ...(event && { event }) }),
-      ),
-    [requestSystem],
-  )
   const saveSystemUser = useCallback(
     async ({ id, ...input }) => {
       const result = await requestSystem('/api/users' + (id ? '/' + enc(id) : ''), {
@@ -1209,6 +1202,9 @@ export function PmsProvider({ children }) {
     getAvailability: (start, end, typeId = '') =>
       requestTenant('/availability?' + dateRangeParams({ start, end, typeId })),
     saveRate: (input) => mutate('/rates', input, 'PUT'),
+    saveRateBulk: (input) => mutate('/rates/bulk', input, 'PUT'),
+    saveRoomRatePlan: (input) => mutate('/rate-plans', input, 'POST'),
+    savePlanRate: (id, input) => mutate('/rate-plans/' + enc(id) + '/prices', input, 'PUT'),
     addBlock: (input) => mutate('/room-blocks', input),
     deleteBlock: (id) => mutate('/room-blocks/' + enc(id), undefined, 'DELETE'),
     saveInventoryMaster: (catalog, input) =>
@@ -1245,7 +1241,6 @@ export function PmsProvider({ children }) {
     saveTenantSubscription,
     getSubscriptionHistory,
     listSystemUsers,
-    getSystemAudit,
     saveSystemUser,
     getManagerFeatures,
     setGlobalFeature,

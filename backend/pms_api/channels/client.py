@@ -358,10 +358,10 @@ class ChannexClient:
         return result
 
     def push_availability(self, values):
-        self._request("POST", "/availability", {"values": values})
+        return self._request("POST", "/availability", {"values": values})
 
     def push_restrictions(self, values):
-        self._request("POST", "/restrictions", {"values": values})
+        return self._request("POST", "/restrictions", {"values": values})
 
     def restrictions(self, property_id, start, end):
         result = self._request(
@@ -371,7 +371,7 @@ class ChannexClient:
                 "filter[property_id]": remote_id(property_id),
                 "filter[date][gte]": start,
                 "filter[date][lte]": end,
-                "filter[restrictions]": "rate,stop_sell",
+                "filter[restrictions]": "rate,stop_sell,min_stay_arrival,min_stay_through,max_stay,closed_to_arrival,closed_to_departure",
             },
         )
         if not isinstance(result.get("data"), dict):

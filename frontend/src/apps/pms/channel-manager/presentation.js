@@ -75,6 +75,12 @@ const errors = {
     'Chưa xác minh được tồn phòng đóng tại Channex. Chưa gửi giá hoặc yêu cầu mở bán lại; kiểm tra giá và tồn phòng trên kênh trước khi thử lại.',
   channel_publish_interrupted:
     'Tác vụ gửi bị gián đoạn; trạng thái giá và tồn phòng chưa xác định. Kiểm tra trực tiếp trên kênh trước khi gửi lại.',
+  channel_queue_paused:
+    'Tác vụ đang tạm dừng theo chính sách quản trị. Dữ liệu đang chờ vẫn được giữ lại.',
+  channel_ari_pacing:
+    'Chưa đến lượt gửi giá và phòng trống tiếp theo. Chờ đến thời điểm được phép rồi gửi lại.',
+  channel_job_not_ready:
+    'Chưa đủ điều kiện thực hiện lượt gửi này. Kiểm tra ghép nối, đối soát tồn phòng và lịch sử trước khi gửi lại.',
   channel_bookings_pending:
     'Chưa gửi yêu cầu mở bán lại vì còn cập nhật đặt phòng OTA chưa xử lý/cần đối soát. Xử lý booking, kiểm tra tồn trên kênh rồi thử lại tác vụ.',
   booking_financial_extras_unsupported:
@@ -145,6 +151,7 @@ export function channelJobSuccessMessage(job) {
   if (job.kind === 'ack_revision') return 'Đã xác nhận cập nhật với Channex.'
   if (job.kind === 'load_bookings')
     return 'Đã yêu cầu OTA gửi đặt phòng cũ. Nhận cập nhật và đối chiếu đặt phòng, tồn phòng trước khi xác nhận.'
+  if (job.kind === 'push_ari') return 'Channex đã chấp nhận ARI. Chưa xác minh giao nhận tại OTA.'
   return 'Đồng bộ hoàn tất'
 }
 

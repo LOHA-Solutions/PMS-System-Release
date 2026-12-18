@@ -1,6 +1,7 @@
 import { decimalInput } from '../../../../shared/lib/number.js'
 import { tr as labelUi, t as tUi, useI18n } from '../../../../shared/i18n/useI18n.js'
 import { useState } from 'react'
+import FormDialog from '../../components/FormDialog.jsx'
 import { usePms } from '../../data/usePms'
 import { HOTEL_CURRENCY_CODES } from '../../../../shared/lib/currencies.js'
 import { timestamp } from '../../data/presentation'
@@ -19,6 +20,7 @@ function ExchangeEditor() {
   const query = useInventoryQuery('/pricing')
   const rows = query.data?.exchangeRates || []
   const [currency, setCurrency] = useState(settings.currency === 'VND' ? 'USD' : 'VND')
+  const [editing, setEditing] = useState(false)
   const [rate, setRate] = useState(null),
     [error, setError] = useState(''),
     [message, setMessage] = useState(''),
@@ -43,6 +45,7 @@ function ExchangeEditor() {
         }),
       })
       setRate(null)
+      setEditing(false)
       query.refresh()
       setMessage('Đã lưu tỷ giá cho giao dịch mới. Giao dịch cũ giữ tỷ giá đã chốt.')
     } catch (err) {
@@ -146,7 +149,8 @@ function ExchangeEditor() {
             <p>{labelUi('Tỷ giá mới chỉ áp dụng cho giao dịch phát sinh sau khi lưu.')}</p>
           </div>
         </div>
-        <form onSubmit={save}>
+        {writable && <button type="button" className="primary" onClick={() => { setError(''); setEditing(true) }}>Cập nhật tỷ giá</button>}
+        {editing && <FormDialog title="Cập nhật tỷ giá" busy={busy} error={error} onClose={() => setEditing(false)}><form onSubmit={save}>
           <fieldset
             className="rates-form-section"
             disabled={!writable || busy || query.loading || Boolean(query.error)}
@@ -189,7 +193,7 @@ function ExchangeEditor() {
               </button>
             </div>
           </fieldset>
-        </form>
+        </form></FormDialog>}
       </section>
     </div>
   )

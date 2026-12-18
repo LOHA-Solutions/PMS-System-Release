@@ -490,3 +490,51 @@
     font-size: 16px;
   }
 }
+.loha-reservations-period {
+  --pms-control-height: 32px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-color, #dce5ee);
+}
+.loha-reservations-period > label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 0 1 160px;
+  min-width: 0;
+  font-size: 11px;
+}
+.loha-reservations-period .date-input-control {
+  width: 100%;
+}
+.loha-reservations-period input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border-color, #dce5ee);
+  border-radius: 6px;
+  font: inherit;
+}
+.loha-reservations-period > button {
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-color, #dce5ee);
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+  font-size: 12px;
+}
+.loha-reservations-period small {
+  color: var(--text-secondary, #617080);
+  font-size: 11px;
+}
+@media (max-width: 600px) {
+  .loha-reservations-period {
+    --pms-control-height: 40px;
+  }
+  .loha-reservations-period input {
+    font-size: 16px;
+  }
+}

@@ -1,6 +1,7 @@
 import { decimalInput } from '../../../../shared/lib/number.js'
 import { tr as labelUi, t as tUi, useI18n } from '../../../../shared/i18n/useI18n.js'
 import { useState } from 'react'
+import FormDialog from '../../components/FormDialog.jsx'
 import { useParams } from 'react-router-dom'
 import { Save, Users } from 'lucide-react'
 import { usePms } from '../../data/usePms'
@@ -22,6 +23,7 @@ export default function Rates() {
     [busy, setBusy] = useState(''),
     [error, setError] = useState(''),
     [message, setMessage] = useState('')
+  const [editingPrice, setEditingPrice] = useState(null)
   const writable = access('settings.write', 'ARI_MANAGEMENT', true).allowed
   const activeTypes = roomTypes.filter(
     (type) => type.active !== false && (!view.typeId || type.id === view.typeId),
@@ -40,6 +42,7 @@ export default function Rates() {
         return next
       })
       setMessage(`Đã lưu giá cơ bản của ${type.name}.`)
+      setEditingPrice(null)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -127,7 +130,8 @@ export default function Rates() {
                   </td>
                   <td className="rates-price">{money(type.price, settings.currency)}</td>
                   <td>
-                    <form className="rates-inline-price" onSubmit={(event) => save(event, type)}>
+                    <button type="button" disabled={!writable || Boolean(busy)} onClick={() => { setEditingPrice(type.id); setError('') }}>Sửa giá</button>
+                    {editingPrice === type.id && <FormDialog title={`Giá trực tiếp mặc định · ${type.name}`} busy={Boolean(busy)} error={error} onClose={() => setEditingPrice(null)}><form className="rates-inline-price" onSubmit={(event) => save(event, type)}>
                       <input
                         aria-label={`Giá ${type.name}`}
                         required
@@ -149,7 +153,7 @@ export default function Rates() {
                         <Save size={15} aria-hidden="true" />{' '}
                         {busy === type.id ? tUi('common.saving') : labelUi('Lưu giá')}
                       </button>
-                    </form>
+                    </form></FormDialog>}
                   </td>
                 </tr>
               ))}

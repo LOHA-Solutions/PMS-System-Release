@@ -3,11 +3,12 @@ import { X } from 'lucide-react'
 import { t as tUi, useI18n } from '../../../shared/i18n/useI18n.js'
 import './FormDialog.css'
 
-export default function FormDialog({ title, busy, error, onClose, children }) {
+export default function FormDialog({ title, busy, error, onClose, children, open = true, inline = false }) {
   useI18n()
   const ref = useRef(null),
     titleId = useId()
   useEffect(() => {
+    if (!open || inline) return
     const dialog = ref.current,
       previous = document.activeElement
     dialog.showModal()
@@ -20,13 +21,15 @@ export default function FormDialog({ title, busy, error, onClose, children }) {
       dialog.close()
       if (previous?.isConnected) previous.focus({ preventScroll: true })
     }
-  }, [])
+  }, [open, inline])
   function close() {
     if (!busy) onClose()
   }
+  if (inline) return <>{children}</>
   return (
     <dialog
       ref={ref}
+      hidden={!open}
       className="pms-form-dialog"
       aria-labelledby={titleId}
       aria-busy={busy || undefined}

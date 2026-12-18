@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Building2 } from 'lucide-react'
 import { usePms } from '../../../pms/data/usePms'
 import { channelSupportDecision, subscriptionDecision } from '../../../pms/data/api'
-import IntegrationWorkspace from '../../../pms/channel-manager/pages/IntegrationWorkspace'
+import ManagerIntegrationWorkspace from './ManagerIntegrationWorkspace'
 import LohaErrorPage from '../../../../shared/components/LohaErrorPage'
 import './ManagerOTA.css'
 
@@ -110,7 +110,7 @@ function HotelChannels({ tenantId, history, embedded }) {
           </Link>
         </LohaErrorPage>
       ) : (
-        <IntegrationWorkspace
+        <ManagerIntegrationWorkspace
           pms={pms}
           basePath={
             embedded ? '/manager/channex?hotel=' + encodeURIComponent(tenantId) : connectionPath

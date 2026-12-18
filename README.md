@@ -2,11 +2,11 @@
 
 Hệ thống quản lý khách sạn SaaS, gồm ba ứng dụng triển khai riêng:
 
-| Thư mục | Chức năng | Local |
-| --- | --- | --- |
-| `landingpage/` | Trang chủ, bảng giá, liên hệ, blog | `http://127.0.0.1:5174` |
-| `frontend/` | PMS `/id/*`, đăng nhập `/id/login`, quản trị `/manager/*` | `http://127.0.0.1:5173` |
-| `backend/` | API Flask/PostgreSQL, migration và worker | `http://127.0.0.1:5000` |
+| Thư mục        | Chức năng                                                 | Local                   |
+| -------------- | --------------------------------------------------------- | ----------------------- |
+| `landingpage/` | Trang chủ, bảng giá, liên hệ, blog, đăng nhập `/id/login` | `http://127.0.0.1:5174` |
+| `frontend/`    | PMS `/id/*`, đăng nhập `/id/login`, quản trị `/manager/*` | `http://127.0.0.1:5173` |
+| `backend/`     | API Flask/PostgreSQL, migration và worker                 | `http://127.0.0.1:5000` |
 
 ## Chạy local
 
@@ -63,16 +63,16 @@ Backend dùng build context `backend/`, Dockerfile `backend/Dockerfile`, port
 `8000`. Image chạy Gunicorn bằng tài khoản không có quyền root. Cấp biến môi
 trường runtime bằng secret manager của hệ thống triển khai:
 
-| Biến | Yêu cầu |
-| --- | --- |
-| `APP_ENV` | `production`; backend không đọc `.env` trong chế độ này |
-| `DATABASE_URL` | PostgreSQL runtime, tài khoản không superuser/BYPASSRLS và không sở hữu bảng |
-| `DATABASE_MIGRATION_URL` | Cùng database, tài khoản riêng có quyền thay đổi schema |
-| `CORS_ORIGINS` | Origin HTTPS chính xác của các ứng dụng web được phép truy cập API, phân cách dấu phẩy |
-| `PORT` | `8000` trong container |
-| `CHANNEX_ENCRYPTION_KEY` | Khóa Fernet ổn định, dùng chung cho API và worker khi sử dụng OTA |
-| `CHANNEX_WEBHOOK_BASE_URL` | Origin HTTPS công khai của API nếu sử dụng webhook |
-| `CHANNEX_MANAGER_API_KEY_STAGING`, `CHANNEX_MANAGER_API_KEY_PRODUCTION` | Chỉ cấu hình khi cần chức năng Channex cấp hệ thống |
+| Biến                                                                    | Yêu cầu                                                                                |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `APP_ENV`                                                               | `production`; backend không đọc `.env` trong chế độ này                                |
+| `DATABASE_URL`                                                          | PostgreSQL runtime, tài khoản không superuser/BYPASSRLS và không sở hữu bảng           |
+| `DATABASE_MIGRATION_URL`                                                | Cùng database, tài khoản riêng có quyền thay đổi schema                                |
+| `CORS_ORIGINS`                                                          | Origin HTTPS chính xác của các ứng dụng web được phép truy cập API, phân cách dấu phẩy |
+| `PORT`                                                                  | `8000` trong container                                                                 |
+| `CHANNEX_ENCRYPTION_KEY`                                                | Khóa Fernet ổn định, dùng chung cho API và worker khi sử dụng OTA                      |
+| `CHANNEX_WEBHOOK_BASE_URL`                                              | Origin HTTPS công khai của API nếu sử dụng webhook                                     |
+| `CHANNEX_MANAGER_API_KEY_STAGING`, `CHANNEX_MANAGER_API_KEY_PRODUCTION` | Chỉ cấu hình khi cần chức năng Channex cấp hệ thống                                    |
 
 API key của từng khách sạn được nhập qua ứng dụng và mã hóa trong database.
 Sao lưu khóa mã hóa riêng với database; không sinh khóa mới mỗi lần deploy.
@@ -105,15 +105,33 @@ chiếu owner và quyền hiện tại trước khi cấp quyền; không tạo 
 Build hai ứng dụng web tại thư mục riêng bằng `npm ci --ignore-scripts` và
 `npm run build`; phục vụ mỗi thư mục `dist/` bằng static hosting có SPA fallback
 về `index.html`. Cấu hình URL công khai theo `.env.example` của từng ứng dụng
-**trước khi build**. Với hai domain, ví dụ `www.example.com` cho landing và
-`pms.example.com` cho PMS, proxy `/api` của mỗi domain tới backend để dùng API
-cùng origin. Nếu dùng API khác origin, cấu hình `VITE_API_BASE_URL` và CORS phù
-hợp; xác nhận cookie/CSRF trên staging, đặc biệt khi khác site.
-Nếu dùng chung domain, route `/id`, `/manager`, `/pms-assets` tới frontend;
-route `/`, `/pricing`, `/blog`, `/contact`, `/landing-assets` tới landingpage và
-`/api` tới backend. Mỗi ứng dụng cần SPA fallback riêng. Cấu hình
-`VITE_PMS_URL` trong landing và `VITE_LANDINGPAGE_URL` trong frontend khi dùng
-hai domain; để trống khi dùng chung domain.
+**trước khi build**. Cấu hình production mặc định hiện tại:
+
+| Ứng dụng               | URL                                                   | Biến ghi đè khi build                 |
+| ---------------------- | ----------------------------------------------------- | ------------------------------------- |
+| Marketing và đăng nhập | `https://example.com`, `https://example.com/id/login` | `VITE_LANDINGPAGE_URL` trong frontend |
+| PMS/Manager            | `https://id.example.com`                              | `VITE_PMS_URL` trong landingpage      |
+| API của cả hai web app | `https://api.example.com`                             | `VITE_API_BASE_URL` trong cả hai app  |
+
+`VITE_API_BASE_URL` là origin API, không có hậu tố `/api`. Khi chạy local,
+để trống biến này để dùng Vite proxy; production dùng domain API ở bảng trên,
+không gửi request tới domain marketing. Các biến ghi đè phải được đặt trước build.
+
+Landingpage tự phục vụ `/id/login`, kiểm tra phiên và đăng nhập qua API với
+`credentials: include`. Sau đăng nhập, trang chuyển tới `/id` trên domain PMS,
+hoặc `/manager/dashboard` cho tài khoản hệ thống; `next` chỉ nhận đường dẫn
+PMS/Manager hợp lệ. Không chuyển mật khẩu, session hay CSRF token qua URL.
+PMS lấy lại phiên và CSRF token từ cùng API. Backend production cần
+`CORS_ORIGINS=https://example.com,https://id.example.com`; cookie HttpOnly
+`SameSite=Lax` hiện tại dùng được với ba domain HTTPS cùng site này.
+
+Các luồng hết phiên, đăng xuất và yêu cầu đăng nhập trong PMS đi qua `/id/login`
+rồi chuyển về trang đăng nhập trên marketing, giữ lại `next`. Nếu cấu hình hai
+app cùng origin, frontend giữ trang đăng nhập hiện có để tránh vòng lặp.
+
+Mỗi ứng dụng cần SPA fallback riêng. Landingpage có `public/.htaccess` để
+truy cập trực tiếp hoặc tải lại `/id/login`; không rewrite `/api` hay asset.
+Trước khi triển khai, xác nhận CORS/cookie và luồng đăng nhập trên môi trường thật.
 
 Thực hiện migration một lần bằng code phiên bản mới, trước khi mở traffic:
 

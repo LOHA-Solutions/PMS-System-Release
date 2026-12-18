@@ -26,7 +26,6 @@ import IntegrationWorkspace from '../../channel-manager/pages/IntegrationWorkspa
 import InventorySettings from '../../inventory/pages/InventorySettings'
 import PricingExchangeRates from '../../rates-inventory/pages/ExchangeRates'
 import CommissionPage from '../../finance/pages/Commissions'
-import RoomLocations from './RoomLocations.jsx'
 import RoomTypesGrid from './RoomTypesGrid.jsx'
 import InventoryUnits from './InventoryUnits.jsx'
 import { BusinessProfile, BusinessPolicies } from './BusinessSettings.jsx'
@@ -47,12 +46,10 @@ const SETTING_GROUPS = [
   },
   {
     id: 'rooms',
-    name: 'Phòng & Loại giường',
+    name: 'Phòng',
     icon: Bed,
     tabs: [
       ['room_types', 'settings.roomTypes'],
-      ['room_locations', 'rooms.configureLocations'],
-      ['bed_types', 'settings.beds'],
     ],
   },
   {
@@ -89,7 +86,7 @@ const SETTING_GROUPS = [
       ['service_stock', 'settings.posStock', Layers3],
     ],
   },
-  { id: 'channels', name: 'Channex & Kênh OTA', icon: Link2 },
+  { id: 'channels', name: 'Kênh phân phối', icon: Link2 },
   {
     id: 'system',
     name: 'Hệ thống & Bảo mật',
@@ -98,9 +95,10 @@ const SETTING_GROUPS = [
   },
 ]
 
-function SettingsTabs({ tabs, value, onChange, label, nested = false }) {
+export function SettingsTabs({ tabs, value, onChange, label, nested = false }) {
   const ref = useRef(null)
   useRevealActive(ref, value)
+  if (tabs.length <= 1) return null
   return (
     <div
       ref={ref}
@@ -146,18 +144,7 @@ export default function Settings() {
           <BookingSources key={tenantId} />
         )
       case 'rooms':
-        return tab === 'room_types' ? (
-          <RoomTypesGrid key={tenantId} />
-        ) : tab === 'room_locations' ? (
-          <RoomLocations key={tenantId} />
-        ) : (
-          <MasterGrid
-            key={`beds:${tenantId}`}
-            catalog="bedTypes"
-            title={tUi('settings.beds')}
-            fields={[{ key: 'name', label: 'Tên loại giường' }]}
-          />
-        )
+        return <RoomTypesGrid key={tenantId} />
       case 'services':
         return tab === 'services' ? (
           <ServiceCategories key={tenantId} />

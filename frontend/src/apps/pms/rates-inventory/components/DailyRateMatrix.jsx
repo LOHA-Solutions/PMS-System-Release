@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronRight,
   LockKeyhole,
+  Network,
   Square,
   SquareCheck,
   SquareMinus,
@@ -41,7 +42,7 @@ export default function DailyRateMatrix({
   const currentDate = today(settings.timezone)
   const ratesByKey = new Map(rates.map((row) => [keyFor(row.roomTypeId, row.date), row]))
   const stockByKey = new Map(availability.map((row) => [keyFor(row.roomTypeId, row.date), row]))
-  const allCollapsed = types.length > 0 && types.every((type) => collapsed.has(type.id))
+  const allCollapsed = types.length > 0 && types.every((type) => collapsed.has(type.inventoryRoomTypeId || type.id))
   const dayInfo = days.map((date) => {
     const weekday = new Date(`${date}T00:00:00Z`).getUTCDay()
     return {
@@ -67,7 +68,7 @@ export default function DailyRateMatrix({
       aria-label={tUi('rates.region')}
     >
       <table
-        className="rates-matrix"
+        className={`rates-matrix${days.length <= 14 ? ' rates-matrix--fit' : ''}`}
         style={{ '--rates-day-count': days.length }}
         aria-label={tUi('rates.tableAria', { currency: settings.currency })}
       >
@@ -87,7 +88,7 @@ export default function DailyRateMatrix({
                 aria-expanded={!allCollapsed}
                 aria-label={allCollapsed ? tUi('rates.expandAll') : tUi('rates.collapseAll')}
                 onClick={() =>
-                  setCollapsed(allCollapsed ? new Set() : new Set(types.map((type) => type.id)))
+                  setCollapsed(allCollapsed ? new Set() : new Set(types.map((type) => type.inventoryRoomTypeId || type.id)))
                 }
               >
                 {allCollapsed ? (
@@ -112,31 +113,34 @@ export default function DailyRateMatrix({
           </tr>
         </thead>
         {types.map((type, typeIndex) => {
-          const expanded = !collapsed.has(type.id)
+          const groupId = type.inventoryRoomTypeId || type.id
+          const firstPlan = types.findIndex(row => (row.inventoryRoomTypeId || row.id) === groupId) === typeIndex
+          const expanded = !collapsed.has(groupId)
           const selectedCount = days.filter((date) => selected.has(keyFor(type.id, date))).length
           const allSelected = days.length > 0 && selectedCount === days.length
           const SelectionIcon = allSelected ? SquareCheck : selectedCount ? SquareMinus : Square
           const cells = dayInfo.map((day) => {
             const key = keyFor(type.id, day.date)
             const rate = ratesByKey.get(key),
-              stock = stockByKey.get(key)
+              stock = stockByKey.get(keyFor(groupId, day.date))
             const stopped = Boolean(rate?.stopSell || stock?.stopSell)
+            const inventoryStopped = Boolean(stock?.stopSell)
             const count =
               Number.isInteger(stock?.available) && stock.available >= 0 ? stock.available : null
             const state =
-              stopped || count === 0
+              inventoryStopped || count === 0
                 ? 'is-paused'
                 : count === null
                   ? 'is-unknown'
                   : count <= 2
                     ? 'is-low'
                     : 'is-active'
-            return { ...day, key, rate, count, stopped, state, price: rate?.price ?? type.price }
+            return { ...day, key, rate, count, stopped, inventoryStopped, state, price: rate?.price ?? type.price }
           })
           const priceRowId = `${gridId}-price-${typeIndex}`
           return (
             <tbody key={type.id}>
-              <tr className="rates-room-row">
+              {firstPlan && <tr className="rates-room-row">
                 <th scope="rowgroup">
                   <button
                     type="button"
@@ -145,14 +149,14 @@ export default function DailyRateMatrix({
                     aria-label={`${expanded ? tUi('rates.collapse') : tUi('rates.expand')} ${type.name}`}
                     aria-expanded={expanded}
                     aria-controls={expanded ? priceRowId : undefined}
-                    onClick={() => toggleGroup(type.id)}
+                    onClick={() => toggleGroup(groupId)}
                   >
                     {expanded ? (
                       <ChevronDown size={14} aria-hidden="true" />
                     ) : (
                       <ChevronRight size={14} aria-hidden="true" />
                     )}
-                    <span>{type.name}</span>
+                    <span>{type.roomName || type.name}</span>
                     {selectedCount > 0 && (
                       <small className="rates-group-selected">
                         {selectedCount} {tUi('rates.selectedCells')}
@@ -167,10 +171,10 @@ export default function DailyRateMatrix({
                     title={`${type.name}, ${dateLabel(cell.date)}: ${cell.count === null ? tUi('common.noAvailability') : tUi('rates.stockCount', { count: cell.count })}${cell.stopped ? ' · ' + tUi('rates.stopSell') : ''}`}
                   >
                     <span>A:{cell.count ?? '—'}</span>
-                    {cell.stopped && <LockKeyhole size={11} aria-label={tUi('rates.stopSell')} />}
+                    {cell.inventoryStopped && <LockKeyhole size={11} aria-label={tUi('rates.stopSell')} />}
                   </td>
                 ))}
-              </tr>
+              </tr>}
               {expanded && (
                 <tr id={priceRowId} className="rates-price-row">
                   <th scope="row">
@@ -188,7 +192,8 @@ export default function DailyRateMatrix({
                       >
                         <SelectionIcon size={15} aria-hidden="true" />
                         <Tag size={14} aria-hidden="true" />
-                        <span>{tUi('rates.pmsPrice')}</span>
+                        <span>{type.planName || tUi('rates.pmsPrice')}</span>
+                        {type.channel && !['Direct', 'Hotel'].includes(type.channel) && <Network size={12} aria-label={type.channel} title={type.remoteRatePlanId ? 'Đã liên kết Channex' : 'Chưa liên kết Channex'} />}
                         <small>
                           {allSelected ? tUi('rates.deselectRow') : tUi('rates.selectRow')}
                         </small>
@@ -196,7 +201,7 @@ export default function DailyRateMatrix({
                     ) : (
                       <span className="rates-price-row-label">
                         <Tag size={14} aria-hidden="true" />
-                        {tUi('rates.pmsPrice')}
+                        {type.planName || tUi('rates.pmsPrice')}
                       </span>
                     )}
                   </th>

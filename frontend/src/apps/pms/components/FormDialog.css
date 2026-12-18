@@ -25,6 +25,12 @@
 .pms-form-dialog::backdrop {
   background: #102c4b88;
 }
+.pms-form-dialog:has(.pos-workspace, .ota-form, .inventory-settings-editor, .pms-catalog-editor) {
+  width: min(1080px, calc(100vw - 24px));
+}
+.pms-form-dialog .pos-workspace { min-width: 0; }
+.pms-form-dialog .inventory-settings-editor-header > button,
+.pms-form-dialog .pms-catalog-editor-heading > button { display: none; }
 .pms-form-dialog-surface {
   padding: 16px;
 }

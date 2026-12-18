@@ -11,6 +11,7 @@ import { Search, X, Calendar, User, CheckCircle2 } from 'lucide-react'
 import './BookingModal.css'
 import { bookingGuestInput } from '../bookingDraft.js'
 import { summarizeQuote } from './bookingQuoteSummary.js'
+import { useInventoryQuery } from '../../inventory/useInventoryQuery.js'
 
 const QUOTE_WARNINGS = {
   room: 'Thiếu mã phòng trong báo giá',
@@ -108,6 +109,7 @@ export default function BookingModal({
     allowAction,
     quote,
     getAvailability,
+    requestTenant,
   } = usePms()
   const currency = settings.currency
   const initCheckIn = isValidISODate(initialCheckIn) ? initialCheckIn : today(settings.timezone)
@@ -128,6 +130,7 @@ export default function BookingModal({
     rooms: initRooms,
     guests: [],
     typeId: '',
+    ratePlanIds: {},
   })
   const bodyRef = useRef(null)
   const initialForm = useRef(form)
@@ -176,17 +179,23 @@ export default function BookingModal({
       availabilityRequest.current += 1
     }
   }, [])
-  const selectedKey = form.rooms.join(',')
+  const selectedKey = JSON.stringify(form.rooms)
+  const quoteRequest = useRef(quote)
+  useEffect(() => { quoteRequest.current = quote }, [quote])
+  const hotelPlansQuery = useInventoryQuery(requestTenant ? '/rate-plans/direct' : null)
+  const hotelPlans = hotelPlansQuery.data?.ratePlans || []
+  const planKey = JSON.stringify(form.ratePlanIds)
   useEffect(() => {
     let live = true
     setQuoted(null)
     setQuoteError('')
-    if (!form.rooms.length) {
+    if (selectedKey === '[]') {
       setQuoting(false)
       return
     }
     setQuoting(true)
-    quote({ checkIn: form.checkIn, checkOut: form.checkOut, rooms: form.rooms, currency })
+    const selectedPlans = JSON.parse(planKey)
+    quoteRequest.current({ checkIn: form.checkIn, checkOut: form.checkOut, rooms: JSON.parse(selectedKey), currency, ...(Object.keys(selectedPlans).length ? { ratePlanIds: selectedPlans } : {}) })
       .then((result) => {
         if (live) setQuoted(result)
       })
@@ -199,7 +208,7 @@ export default function BookingModal({
     return () => {
       live = false
     }
-  }, [selectedKey, form.checkIn, form.checkOut, currency])
+  }, [selectedKey, form.checkIn, form.checkOut, currency, planKey])
   function changeForm(change) {
     if (writeInFlight.current) return
     const next = change(formRef.current)
@@ -223,7 +232,7 @@ export default function BookingModal({
   }
   const choices = available(form.checkIn, form.checkOut, form.typeId).filter(
     (r) =>
-      !inventory.some((row) => row.roomTypeId === r.typeId && (row.stopSell || row.available <= 0)),
+      !inventory.some((row) => row.roomTypeId === r.typeId && ((row.stopSell && !form.ratePlanIds[r.typeId]) || (form.ratePlanIds[r.typeId] ? row.physicalAvailable ?? row.available : row.available) <= 0)),
   )
   const selected = choices.find((r) => form.rooms.includes(String(r.id)))
   const total = quoted?.total || 0
@@ -265,7 +274,7 @@ export default function BookingModal({
       const newChoices = available(current.checkIn, current.checkOut, current.typeId).filter(
         (r) =>
           !newInventory.some(
-            (row) => row.roomTypeId === r.typeId && (row.stopSell || row.available <= 0),
+            (row) => row.roomTypeId === r.typeId && ((row.stopSell && !current.ratePlanIds[r.typeId]) || (current.ratePlanIds[r.typeId] ? row.physicalAvailable ?? row.available : row.available) <= 0),
           ),
       )
       const currentRooms = formRef.current.rooms
@@ -510,6 +519,14 @@ export default function BookingModal({
               </h3>
 
               <div className="booking-create-grid" style={{ marginBottom: '16px' }}>
+                {roomTypes.filter(type => hotelPlans.some(plan => plan.roomTypeId === type.id)).map(type => <label key={type.id}>
+                  Gói giá khách sạn · {type.name}
+                  <select aria-label={`Gói giá khách sạn ${type.name}`} value={form.ratePlanIds[type.id] || ''} onChange={event => { const next = { ...form.ratePlanIds }; if (event.target.value) next[type.id] = event.target.value; else delete next[type.id]; update('ratePlanIds', next); setQuoted(null) }}>
+                    <option value="">Giá trực tiếp mặc định (Walk-in)</option>
+                    {hotelPlans.filter(plan => plan.roomTypeId === type.id).map(plan => <option key={plan.id} value={plan.id}>{plan.name}</option>)}
+                  </select>
+                </label>)}
+                {hotelPlansQuery.error && <p role="status">Chưa tải được gói giá khách sạn. Bạn có thể dùng giá trực tiếp mặc định hoặc tải lại trước khi chọn gói.</p>}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <label style={{ fontSize: '13px', color: '#495057', fontWeight: 'bold' }}>
                     {labelUi('Nguồn đặt phòng')} <span style={{ color: '#dc3545' }}>*</span>

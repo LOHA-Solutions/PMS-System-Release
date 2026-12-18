@@ -65,6 +65,9 @@ def mapping_json(row):
 
 
 def job_json(row):
+    from .ari_receipts import public_tasks
+    from .queue_policy import EVENTS
+
     details = row.payload if isinstance(row.payload, dict) else {}
 
     def public_text(key, maximum):
@@ -74,10 +77,12 @@ def job_json(row):
     return {
         "id": row.id,
         "kind": row.kind,
+        "queueEvent": details.get("queueEvent") if details.get("queueEvent") in EVENTS else None,
         "channelId": public_text("channelId", 36),
         "revisionId": public_text("revisionId", 36),
         "status": row.status,
         "attempts": row.attempts,
+        "providerTasks": public_tasks(details),
         "errorCode": row.error_code,
         "start": public_text("start", 10),
         "end": public_text("end", 10),
@@ -112,12 +117,21 @@ def connection_json(row):
 
 def config_provider_error(error):
     storage_error = error.code in {"credential_storage_unavailable", "credentials_unavailable"}
+    message = (
+        "Chưa thể đọc hoặc lưu khóa OTA. Vui lòng kiểm tra cấu hình mã hóa của hệ thống."
+        if storage_error
+        else "Channex chưa phản hồi kịp thời khi xác minh kết nối. Vui lòng kiểm tra lại trạng thái và thử lại."
+        if error.failure_type == "timeout"
+        else "Channex từ chối API key hoặc quyền truy cập khách sạn. Kiểm tra API key, Property ID và môi trường."
+        if error.http_status in {401, 403}
+        else "Channex đang giới hạn số yêu cầu. Vui lòng chờ và thử lại."
+        if error.http_status == 429
+        else "Không xác minh được khách sạn Channex. Kiểm tra API key, Property ID, môi trường và kết nối mạng."
+    )
     raise ApiError(
         503 if storage_error or error.retryable else 422,
         error.code,
-        "Chưa thể đọc hoặc lưu khóa OTA. Vui lòng kiểm tra cấu hình mã hóa của hệ thống."
-        if storage_error
-        else "Không xác minh được khách sạn Channex. Kiểm tra API key, Property ID và môi trường.",
+        message,
     ) from None
 
 
@@ -420,6 +434,10 @@ class SaveConfigView(CommonMethodView):
         db.session.flush()
         if not same_target or reactivated:
             invalidate_inventory(row)
+        if not same_target:
+            row.onboarding_state = {}
+            row.booking_hotel_id = None
+        webhook_warning = None
         if (
             row.active
             and row.secrets_ciphertext is not None
@@ -428,145 +446,155 @@ class SaveConfigView(CommonMethodView):
         ):
             from .service import queue_job
 
-            queue_job(tenant_id, row.actor_id, "setup_webhook", {})
+            try:
+                queue_job(tenant_id, row.actor_id, "setup_webhook", {})
+            except ApiError as error:
+                if error.code != "channel_queue_full":
+                    raise
+                webhook_warning = "Đã xác minh kết nối; hàng đợi đang đầy nên chưa xếp được tác vụ webhook. Quản trị viên có thể thiết lập lại trong Tác vụ & lịch sử đồng bộ."
         audit(
             "channel.configured",
             "channel_connection",
             row.id,
             {"environment": row.environment, "active": row.active},
         )
-        return {"saved": True}
+        summary = connection_json(row)
+        return {
+            "saved": True,
+            "connected": bool(verified_at and summary["credentialsConfigured"]),
+            "connection": summary,
+            "webhookWarning": webhook_warning,
+        }
 
 
 class SaveMappingView(CommonMethodView):
     @staticmethod
     @require_channel_access("channels.write")
     def dispatch_request(tenant_id):
-        data = payload()
-        if (
-            not {"roomTypeId", "channexRoomTypeId", "channexRatePlanId", "active"} <= set(data)
-            or set(data)
-            - {
-                "roomTypeId",
-                "channexRoomTypeId",
-                "channexRatePlanId",
-                "active",
-                "inboundRatePlanIds",
-            }
-            or not isinstance(data["active"], bool)
-            or not isinstance(data["roomTypeId"], str)
-        ):
-            raise ApiError(422, "invalid_channel_mapping", "Ánh xạ loại phòng không hợp lệ.")
-        configuration = connection(tenant_id)
-        room_type = db.session.scalar(
-            select(RoomType).where(
-                RoomType.tenant_id == tenant_id, RoomType.id == data["roomTypeId"]
-            )
+        return save_mapping(tenant_id, payload())
+
+
+def save_mapping(tenant_id, data, client=None):
+    if (
+        not {"roomTypeId", "channexRoomTypeId", "channexRatePlanId", "active"} <= set(data)
+        or set(data)
+        - {
+            "roomTypeId",
+            "channexRoomTypeId",
+            "channexRatePlanId",
+            "active",
+            "inboundRatePlanIds",
+        }
+        or not isinstance(data["active"], bool)
+        or not isinstance(data["roomTypeId"], str)
+    ):
+        raise ApiError(422, "invalid_channel_mapping", "Ánh xạ loại phòng không hợp lệ.")
+    configuration = connection(tenant_id)
+    room_type = db.session.scalar(
+        select(RoomType).where(RoomType.tenant_id == tenant_id, RoomType.id == data["roomTypeId"])
+    )
+    if not room_type:
+        raise ApiError(404, "not_found", "Không tìm thấy loại phòng.")
+    row = db.session.scalar(
+        select(ChannelMapping).where(
+            ChannelMapping.tenant_id == tenant_id, ChannelMapping.room_type_id == room_type.id
         )
-        if not room_type:
-            raise ApiError(404, "not_found", "Không tìm thấy loại phòng.")
-        row = db.session.scalar(
-            select(ChannelMapping).where(
-                ChannelMapping.tenant_id == tenant_id, ChannelMapping.room_type_id == room_type.id
-            )
+    )
+    remote_room, remote_rate = (
+        uuid_input(data["channexRoomTypeId"]),
+        uuid_input(data["channexRatePlanId"]),
+    )
+    inbound = data.get("inboundRatePlanIds", row.inbound_rate_plan_ids if row else [])
+    if (
+        not isinstance(inbound, list)
+        or len(inbound) > 99
+        or any(not isinstance(identifier, str) for identifier in inbound)
+        or len(set(inbound)) != len(inbound)
+        or remote_rate in inbound
+    ):
+        raise ApiError(422, "invalid_channel_mapping", "Danh sách gói nhận đặt phòng không hợp lệ.")
+    inbound = sorted(uuid_input(identifier) for identifier in inbound)
+    if len(set(inbound)) != len(inbound) or remote_rate in inbound:
+        raise ApiError(422, "invalid_channel_mapping", "Danh sách gói nhận đặt phòng bị trùng.")
+    inbound_changed = row is not None and inbound != sorted(row.inbound_rate_plan_ids or [])
+    target_changed = row and (row.remote_room_type_id, row.remote_rate_plan_id) != (
+        remote_room,
+        remote_rate,
+    )
+    if target_changed and row.used_at is not None:
+        raise ApiError(
+            409,
+            "channel_mapping_has_history",
+            "Ghép nối có dữ liệu hoặc lịch sử gửi cần bảo vệ; không thể đổi mã phòng/gói giá. Có thể yêu cầu tạm dừng để đóng bán.",
         )
-        remote_room, remote_rate = (
-            uuid_input(data["channexRoomTypeId"]),
-            uuid_input(data["channexRatePlanId"]),
+    if row and row.used_at and not set(row.inbound_rate_plan_ids or []) <= set(inbound):
+        raise ApiError(
+            409,
+            "channel_mapping_has_history",
+            "Không bỏ gói nhận đặt phòng khỏi ghép nối đã sử dụng; cần giữ lịch sử đồng bộ.",
         )
-        inbound = data.get("inboundRatePlanIds", row.inbound_rate_plan_ids if row else [])
-        if (
-            not isinstance(inbound, list)
-            or len(inbound) > 99
-            or any(not isinstance(identifier, str) for identifier in inbound)
-            or len(set(inbound)) != len(inbound)
-            or remote_rate in inbound
-        ):
-            raise ApiError(
-                422, "invalid_channel_mapping", "Danh sách gói nhận đặt phòng không hợp lệ."
-            )
-        inbound = sorted(uuid_input(identifier) for identifier in inbound)
-        if len(set(inbound)) != len(inbound) or remote_rate in inbound:
-            raise ApiError(422, "invalid_channel_mapping", "Danh sách gói nhận đặt phòng bị trùng.")
-        inbound_changed = row is not None and inbound != sorted(row.inbound_rate_plan_ids or [])
-        target_changed = row and (row.remote_room_type_id, row.remote_rate_plan_id) != (
-            remote_room,
-            remote_rate,
-        )
-        if target_changed and row.used_at is not None:
+    if row and row.pause_requested:
+        if target_changed or inbound_changed or data["active"]:
             raise ApiError(
                 409,
-                "channel_mapping_has_history",
-                "Ghép nối có dữ liệu hoặc lịch sử gửi cần bảo vệ; không thể đổi mã phòng/gói giá. Có thể yêu cầu tạm dừng để đóng bán.",
+                "channel_mapping_pause_pending",
+                "Đang đóng bán trên Channex. Theo dõi hoặc thử lại tác vụ tại Lịch sử đồng bộ trước khi bật lại.",
             )
-        if row and row.used_at and not set(row.inbound_rate_plan_ids or []) <= set(inbound):
-            raise ApiError(
-                409,
-                "channel_mapping_has_history",
-                "Không bỏ gói nhận đặt phòng khỏi ghép nối đã sử dụng; cần giữ lịch sử đồng bộ.",
-            )
-        if row and row.pause_requested:
-            if target_changed or inbound_changed or data["active"]:
-                raise ApiError(
-                    409,
-                    "channel_mapping_pause_pending",
-                    "Đang đóng bán trên Channex. Theo dõi hoặc thử lại tác vụ tại Lịch sử đồng bộ trước khi bật lại.",
-                )
-            return mapping_json(row)
-        if row and row.active and not data["active"] and row.used_at is not None:
-            if inbound_changed:
-                raise ApiError(
-                    409,
-                    "channel_mapping_has_history",
-                    "Giữ nguyên các gói đã ghép khi yêu cầu đóng bán.",
-                )
-            from .service import queue_job
-
-            connection(tenant_id, active=True)
-            queue_job(tenant_id, g.user.id, "pause_mapping", {"mappingId": row.id})
-            row.pause_requested = True
-            audit("channel.pause_requested", "room_type", room_type.id)
-            return mapping_json(row)
-        target_modified = (
-            row is None or target_changed or inbound_changed or (data["active"] and not row.active)
-        )
-        if data["active"] or target_modified:
-            if not configuration:
-                raise ApiError(409, "channel_inactive", "Thiết lập kết nối trước khi ghép gói giá.")
-            from .service import validate_mapping_target
-
-            try:
-                client = ChannexClient(
-                    configuration.environment, load_credentials(configuration)["apiKey"]
-                )
-                validate_mapping_target(
-                    configuration,
-                    client,
-                    remote_room,
-                    remote_rate,
-                    inbound,
-                    (g.tenant.settings or {}).get("currency", "VND"),
-                )
-            except ProviderError as error:
-                raise ApiError(
-                    503 if error.retryable or error.code == "credentials_unavailable" else 422,
-                    error.code,
-                    "Chưa xác minh được ghép nối. Kiểm tra khách sạn, phòng, gói giá và tiền tệ Channex.",
-                ) from None
-        if configuration and target_modified:
-            invalidate_inventory(configuration)
-        if row is None:
-            row = ChannelMapping(tenant_id=tenant_id, room_type_id=room_type.id)
-            db.session.add(row)
-        row.remote_room_type_id, row.remote_rate_plan_id, row.active = (
-            remote_room,
-            remote_rate,
-            data["active"],
-        )
-        row.inbound_rate_plan_ids = inbound
-        db.session.flush()
-        audit("channel.mapped", "room_type", room_type.id)
         return mapping_json(row)
+    if row and row.active and not data["active"] and row.used_at is not None:
+        if inbound_changed:
+            raise ApiError(
+                409,
+                "channel_mapping_has_history",
+                "Giữ nguyên các gói đã ghép khi yêu cầu đóng bán.",
+            )
+        from .service import queue_job
+
+        connection(tenant_id, active=True)
+        queue_job(tenant_id, g.user.id, "pause_mapping", {"mappingId": row.id})
+        row.pause_requested = True
+        audit("channel.pause_requested", "room_type", room_type.id)
+        return mapping_json(row)
+    target_modified = (
+        row is None or target_changed or inbound_changed or (data["active"] and not row.active)
+    )
+    if data["active"] or target_modified:
+        if not configuration:
+            raise ApiError(409, "channel_inactive", "Thiết lập kết nối trước khi ghép gói giá.")
+        from .service import validate_mapping_target
+
+        try:
+            client = client or ChannexClient(
+                configuration.environment, load_credentials(configuration)["apiKey"]
+            )
+            validate_mapping_target(
+                configuration,
+                client,
+                remote_room,
+                remote_rate,
+                inbound,
+                (g.tenant.settings or {}).get("currency", "VND"),
+            )
+        except ProviderError as error:
+            raise ApiError(
+                503 if error.retryable or error.code == "credentials_unavailable" else 422,
+                error.code,
+                "Chưa xác minh được ghép nối. Kiểm tra khách sạn, phòng, gói giá và tiền tệ Channex.",
+            ) from None
+    if configuration and target_modified:
+        invalidate_inventory(configuration)
+    if row is None:
+        row = ChannelMapping(tenant_id=tenant_id, room_type_id=room_type.id)
+        db.session.add(row)
+    row.remote_room_type_id, row.remote_rate_plan_id, row.active = (
+        remote_room,
+        remote_rate,
+        data["active"],
+    )
+    row.inbound_rate_plan_ids = inbound
+    db.session.flush()
+    audit("channel.mapped", "room_type", room_type.id)
+    return mapping_json(row)
 
 
 class CreateJobView(CommonMethodView):
@@ -580,12 +608,16 @@ class CreateJobView(CommonMethodView):
         if (
             not isinstance(kind, str)
             or kind not in {"push_ari", "pull_bookings"}
-            or set(data) - {"kind", "start", "end"}
+            or set(data) - {"kind", "start", "end", "mode"}
         ):
             raise ApiError(422, "invalid_channel_job", "Tác vụ đồng bộ không hợp lệ.")
         configuration = connection(tenant_id, active=True)
         details = {}
         if kind == "push_ari":
+            if not isinstance(data.get("mode", "queued"), str) or data.get(
+                "mode", "queued"
+            ) not in {"queued", "immediate"}:
+                raise ApiError(422, "invalid_channel_job", "Chế độ gửi không hợp lệ.")
             require_reconciled(configuration)
             days = window(data.get("start"), data.get("end"))
             details = {"start": days[0].isoformat(), "end": data["end"]}
@@ -593,6 +625,10 @@ class CreateJobView(CommonMethodView):
             raise ApiError(422, "invalid_channel_job", "Đồng bộ đặt phòng không nhận khoảng ngày.")
         else:
             details = {"retryFailed": True}
+        if data.get("mode") == "immediate":
+            from .immediate import publish_now
+
+            return publish_now(tenant_id, configuration, details)
         row = queue_job(tenant_id, g.user.id, kind, details)
         db.session.flush()
         audit("channel.queued", "channel_job", row.id, {"kind": kind})
@@ -614,6 +650,12 @@ class RetryJobView(CommonMethodView):
         )
         if not row:
             raise ApiError(404, "not_found", "Không tìm thấy tác vụ.")
+        if row.payload.get("supersededRange"):
+            raise ApiError(
+                409,
+                "channel_ari_range_superseded",
+                "Khoảng ngày đã được thay thế; tạo yêu cầu cho khoảng ngày hiện tại.",
+            )
         if row.status not in {"failed", "needs_review"}:
             raise ApiError(409, "channel_job_not_failed", "Tác vụ chưa ở trạng thái lỗi.")
         configuration = connection(tenant_id, active=True)
@@ -676,6 +718,9 @@ class ReconcileInventoryView(CommonMethodView):
                 {"propertyId": row.property_id, "revision": row.inventory_revision},
             )
         drain_pending_ari(row)
+        from .workflow import queue_reconciliation_ari
+
+        queue_reconciliation_ari(row)
         return {"onboarding": onboarding_json(row)}
 
 
@@ -711,9 +756,27 @@ class WebhookView(CommonMethodView):
 
         g.tenant = lock_tenant(tenant_id)
         authorize_actor(tenant_id, row.actor_id, operation="pull_bookings")
+        from .queue_policy import configured, halt, policy
+
+        current_policy = policy(row)
         if data["event"] in INCIDENT_EVENTS:
             incident = receive_incident(tenant_id, data)
+            if (
+                data["event"] in {"sync_error", "rate_error"}
+                and current_policy["events"][data["event"]]
+            ):
+                if halt(row, "push_ari", data["event"]):
+                    audit(
+                        "channel.queue_halted",
+                        "channel_connection",
+                        row.id,
+                        {"kind": "push_ari", "errorCode": data["event"]},
+                    )
             return {"accepted": True, "incidentId": incident.id}, 202
+        if data["event"] == "ari":
+            if current_policy["events"]["ari"]:
+                audit("channel.ari_event_received", "channel_connection", row.id, {"event": "ari"})
+            return {"accepted": True, "informational": True}, 202
         if data["event"] not in {
             "booking",
             "booking_new",
@@ -730,6 +793,8 @@ class WebhookView(CommonMethodView):
             raise ApiError(422, "invalid_channel_webhook", "Nội dung webhook không hợp lệ.")
         revision = body.get("revision_id") or body.get("booking_revision_id")
         details = {"revisionId": uuid_input(revision)} if revision else {}
+        if configured(row):
+            details["queueEvent"] = data["event"]
         queue_job(
             tenant_id,
             row.actor_id,

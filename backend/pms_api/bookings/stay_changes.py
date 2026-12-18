@@ -88,10 +88,31 @@ def change_preview(row, data):
         raise ApiError(409, "room_not_ready", "Phòng chuyển đến phải sạch.")
     booking = reservation_json(row)
     check_guest_capacity(row.tenant_id, selected, booking["guests"])
+    linked = db.session.scalar(
+        select(ChannelBooking.id).where(
+            ChannelBooking.tenant_id == row.tenant_id,
+            ChannelBooking.reservation_id == row.id,
+        )
+    )
+    rate_plan_ids = (
+        {}
+        if linked
+        else {
+            key: value["id"]
+            for key, value in (row.pricing_snapshot or {}).get("hotelRatePlans", {}).items()
+        }
+    )
     if end > effective:
         check_overlaps(row.tenant_id, selected, effective, end, row.id)
         # The platform validates active rooms, blocks and stop-sell before pricing.
-        quote = quote_stay(row.tenant_id, numbers, effective, end, currency=row.base_currency)
+        quote = quote_stay(
+            row.tenant_id,
+            numbers,
+            effective,
+            end,
+            currency=row.base_currency,
+            rate_plan_ids=rate_plan_ids,
+        )
         quoted = {(item["room"], item["date"]): item for item in quote["nightlyRates"]}
     else:
         quoted = {}
@@ -144,7 +165,12 @@ def change_preview(row, data):
         old_physical = [room for room in rooms if room.number in old_numbers]
         check_overlaps(row.tenant_id, old_physical, row.check_out, effective, row.id)
         overdue = quote_stay(
-            row.tenant_id, old_numbers, row.check_out, effective, currency=row.base_currency
+            row.tenant_id,
+            old_numbers,
+            row.check_out,
+            effective,
+            currency=row.base_currency,
+            rate_plan_ids=rate_plan_ids,
         )
         for item in overdue["nightlyRates"]:
             price = rounded(Decimal(item["price"]) / row.exchange_rate)
@@ -164,12 +190,6 @@ def change_preview(row, data):
         (Decimal(n["price"]) for n in nightly), Decimal(0)
     )
     total = old_total - room_before + room_after
-    linked = db.session.scalar(
-        select(ChannelBooking.id).where(
-            ChannelBooking.tenant_id == row.tenant_id,
-            ChannelBooking.reservation_id == row.id,
-        )
-    )
     result = {
         "bookingId": row.id,
         "expectedVersion": row.version,

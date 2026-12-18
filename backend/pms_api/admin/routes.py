@@ -535,6 +535,10 @@ def audit_response(tenant_id=None, *, system_only=False):
         conditions.append(AuditLog.event.in_(SAAS_AUDIT_EVENTS))
     if tenant_id is not None:
         conditions.append(AuditLog.tenant_id == tenant_id)
+        if not system_only:
+            from .activity import tenant_actor_ids
+
+            conditions.append(AuditLog.user_id.in_(tenant_actor_ids(tenant_id)))
     for name, column in (
         ("tenantId", AuditLog.tenant_id),
         ("userId", AuditLog.user_id),

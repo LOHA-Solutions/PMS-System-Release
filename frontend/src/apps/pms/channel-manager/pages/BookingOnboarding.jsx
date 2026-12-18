@@ -69,7 +69,7 @@ export default function BookingOnboarding({
       <div className="ota-sync-action">
         <ol className="ota-onboarding-steps">
           <li>
-            {tUi('channels.onboarding.loadStep')}{' '}
+            {labelUi('Trước kích hoạt: nhập booking tương lai từ PMS cũ/hồ sơ Extranet và kiểm tra tồn phòng. Sau kích hoạt: theo dõi yêu cầu kéo booking tự động.')}{' '}
             <Link to={channelsPath}>
               {tUi('channels.onboarding.openChannels')} <ArrowRight size={14} aria-hidden="true" />
             </Link>
@@ -112,33 +112,31 @@ export default function BookingOnboarding({
             <span>{error}</span>
           </div>
         )}
-        {!reconciled && (
-          <form onSubmit={reconcile}>
-            <label className="ota-onboarding-confirm">
-              <input
-                type="checkbox"
-                checked={Boolean(revision && confirmedRevision === revision)}
-                disabled={busy || disabled || Boolean(blocked)}
-                onChange={(event) => setConfirmedRevision(event.target.checked ? revision : null)}
-              />
-              <span>{tUi('channels.onboarding.confirmStatement')}</span>
-            </label>
-            <button
-              type="submit"
-              className="ota-button ota-button--primary"
-              disabled={
-                busy || disabled || Boolean(blocked) || !revision || confirmedRevision !== revision
-              }
-              aria-describedby="ota-onboarding-hint"
-            >
-              <Check size={16} aria-hidden="true" />
-              {tUi(busy ? 'common.saving' : 'channels.onboarding.confirm')}
-            </button>
-            <p id="ota-onboarding-hint" className="ota-action-hint" role="status">
-              {blocked ? labelUi(blocked) : tUi('channels.onboarding.confirmHint')}
-            </p>
-          </form>
-        )}
+        <form onSubmit={reconcile}>
+          <label className="ota-onboarding-confirm">
+            <input
+              type="checkbox"
+              checked={Boolean(revision && confirmedRevision === revision)}
+              disabled={busy || disabled || Boolean(blocked)}
+              onChange={(event) => setConfirmedRevision(event.target.checked ? revision : null)}
+            />
+            <span>{tUi('channels.onboarding.confirmStatement')}</span>
+          </label>
+          <button
+            type="submit"
+            className="ota-button ota-button--primary"
+            disabled={
+              busy || disabled || Boolean(blocked) || !revision || confirmedRevision !== revision
+            }
+            aria-describedby="ota-onboarding-hint"
+          >
+            <Check size={16} aria-hidden="true" />
+            {tUi(busy ? 'common.saving' : 'channels.onboarding.confirm')}
+          </button>
+          <p id="ota-onboarding-hint" className="ota-action-hint" role="status">
+            {blocked ? labelUi(blocked) : tUi('channels.onboarding.confirmHint')}
+          </p>
+        </form>
       </div>
     </section>
   )
