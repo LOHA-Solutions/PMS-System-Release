@@ -52,7 +52,12 @@ export default function OtaBookingInfo({ booking }) {
 export function OtaPrepaidNotice({ booking }) {
   useI18n()
   const channel = channelOf(booking)
-  if (channel?.paymentCollect !== 'ota' || !(Number(booking.balance) > 0)) return null
+  if (
+    channel?.paymentCollect !== 'ota' ||
+    booking.status === 'CANCELLED' ||
+    !(Number(booking.balance) > 0)
+  )
+    return null
   return (
     <p className="booking-detail-ota-prepaid" role="note">
       {t('bookingOta.prepaid', {

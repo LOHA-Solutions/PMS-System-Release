@@ -1,5 +1,6 @@
 import DateInput from '../../../../shared/components/DateInput.jsx'
 import { formatDate, formatDateTime } from '../../../../shared/lib/date.js'
+import { nationalityOptions } from '../../../../shared/lib/nationalities.js'
 import { phonePattern } from '../../../../shared/lib/phone.js'
 import { emailPattern } from '../../../../shared/lib/validation.js'
 import { t as tUi, tr as labelUi, useI18n } from '../../../../shared/i18n/useI18n.js'
@@ -74,7 +75,7 @@ export default function BookingDetailPanel({
   returnLabel,
   collectBeforeCheckout = false,
 }) {
-  useI18n()
+  const { intlLocale } = useI18n()
   const [activeTab, setActiveTab] = useState(() => resolveTab(initialTab))
   const [visitedTabs, setVisitedTabs] = useState(() => {
     const resolved = resolveTab(initialTab)
@@ -163,6 +164,9 @@ export default function BookingDetailPanel({
       </LegacyOverlay>
     )
   const roomType = roomTypes.find((t) => t.id === rooms.find((r) => r.id === booking.room)?.typeId)
+  // Nobody owes a cancelled stay; what counts is money the hotel still holds.
+  const cancelled = booking.status === 'CANCELLED',
+    balance = cancelled ? booking.paid : booking.balance
   const update = (key, value) => {
     if (inFlight.current || childPendingRef.current) return
     dirtyRef.current = true
@@ -347,12 +351,11 @@ export default function BookingDetailPanel({
                 </div>
                 <div
                   className={
-                    'booking-detail-balance' +
-                    (Number(booking.balance) > 0 ? ' is-outstanding' : '')
+                    'booking-detail-balance' + (Number(balance) > 0 ? ' is-outstanding' : '')
                   }
                 >
-                  <span>{labelUi('Công nợ / Số dư')}</span>
-                  <strong>{money(booking.balance)}</strong>
+                  <span>{labelUi(cancelled ? 'Đã thu chưa hoàn' : 'Công nợ / Số dư')}</span>
+                  <strong>{money(balance)}</strong>
                 </div>
               </div>
               <OtaPrepaidNotice booking={booking} />
@@ -571,9 +574,7 @@ export default function BookingDetailPanel({
                         value={draft.nationality || ''}
                         onChange={(value) => update('nationality', value)}
                         type="select"
-                        options={[
-                          ...new Set([draft.nationality || '', 'Malaysia', 'Vietnam', 'USA']),
-                        ]}
+                        options={nationalityOptions(intlLocale, draft.nationality)}
                       />
                     </div>
                   </Card>
@@ -973,8 +974,8 @@ const Field = ({
             disabled={disabled}
           >
             {options?.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
+              <option key={opt?.value ?? opt} value={opt?.value ?? opt}>
+                {opt?.label ?? opt}
               </option>
             ))}
           </select>

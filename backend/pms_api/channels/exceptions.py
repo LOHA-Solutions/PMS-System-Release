@@ -54,6 +54,8 @@ CHANNEL_WARNINGS = {
     "property_removal_warning",
 }
 INCIDENT_EVENTS = {"sync_error", "sync_warning", "rate_error"} | CHANNEL_WARNINGS
+RECONCILE_TASK = "inventory_waits_for_reconciliation"
+STAY_CHANGE_TASK = "local_stay_change_requires_provider_confirmation"
 
 
 def incident_json(row):
@@ -146,8 +148,41 @@ def receive_incident(tenant_id, data):
     return row
 
 
+def open_tasks(tenant_id, *scope):
+    return db.session.scalars(
+        select(ChannelSyncIncident).where(
+            ChannelSyncIncident.tenant_id == tenant_id,
+            ChannelSyncIncident.resolved_at.is_(None),
+            *scope,
+        )
+    ).all()
+
+
+def close_tasks(tenant_id, reason, *scope):
+    """Nobody has to report what has happened in the meantime."""
+    for row in open_tasks(tenant_id, *scope):
+        row.resolved_at, row.resolved_by, row.resolution_note = utcnow(), g.user.id, reason
+        audit(
+            "channel.incident_resolve",
+            "channel_incident",
+            row.id,
+            {"reason": reason, "assigneeId": row.assignee_id, "automatic": True},
+        )
+
+
+def close_stay_tasks(tenant_id, reservation_id, reason, *scope):
+    """The OTA says the same about this stay now, so nobody has to tell it any more."""
+    close_tasks(
+        tenant_id,
+        reason,
+        ChannelSyncIncident.details["reservationId"].astext == reservation_id,
+        ChannelSyncIncident.error_type.startswith("local_", autoescape=True),
+        *scope,
+    )
+
+
 def raise_task(tenant_id, reservation_id, event_id, name, error_type):
-    """Show something LOHA noticed about a stay together with the channels' own warnings."""
+    """Show something LOHA noticed itself together with the channels' own warnings."""
     property_id = db.session.scalar(
         select(ChannelConnection.property_id).where(ChannelConnection.tenant_id == tenant_id)
     )
@@ -566,6 +601,19 @@ class ResolveBookingReviewView(CommonMethodView):
                 provider_total,
             )
         booking.pricing_snapshot = pricing
+        if relinked:
+            close_stay_tasks(
+                tenant_id, link.reservation_id, "Booking OTA đã được đối soát với đặt phòng khác."
+            )
+        if cancelled:
+            close_stay_tasks(tenant_id, booking.id, "OTA đã gửi bản hủy của booking này.")
+        elif booking.status == "CONFIRMED":
+            close_stay_tasks(
+                tenant_id,
+                booking.id,
+                "Ngày và phòng của booking đã khớp với OTA.",
+                ChannelSyncIncident.error_type == STAY_CHANGE_TASK,
+            )
         link.reservation_id, link.latest_status = booking.id, review.provider_status
         link.cancellation_verified_at = utcnow() if cancelled else None
         receipt = ChannelRevision(

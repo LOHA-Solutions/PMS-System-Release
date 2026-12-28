@@ -106,7 +106,6 @@
   padding: 16px 24px max(16px, env(safe-area-inset-bottom, 0px));
 }
 .booking-create-footer-actions {
-  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -195,9 +194,15 @@
   padding: 2px 0;
 }
 .booking-create-footer > div:first-child {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  word-break: break-all;
+  flex-shrink: 0;
+}
+.booking-create-footer strong {
+  display: block;
+  white-space: nowrap;
+}
+.booking-create-hint {
+  color: #865918;
+  line-height: 1.5;
 }
 .booking-create-error {
   flex-shrink: 0;
@@ -230,6 +235,9 @@
     flex-direction: column;
     align-items: stretch;
     padding: 12px 12px max(12px, env(safe-area-inset-bottom, 0px));
+  }
+  .booking-create-footer strong {
+    display: inline;
   }
   .booking-create-footer-actions > button {
     flex: 1 1 auto;

@@ -8,7 +8,8 @@ const BOOKING_EVENTS = new Set([
   'CHECKOUT_DONE',
   'PAYMENT_RECEIVED',
 ])
-const KNOWN_UNROUTED = new Set(['pos_invoice', 'channel_incident', 'channel_job'])
+const KNOWN_UNROUTED = new Set(['pos_invoice'])
+const CHANNEL_HISTORY = '/id/settings?section=channels&tab=history'
 const LIMITS = { reservation: 128, room: 64 }
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/
@@ -32,6 +33,12 @@ const unavailable = (kind, reason, message) => ({
 export function notificationTarget(item, { tenantId, bookings = [], rooms = [], access }) {
   const type = item?.entityType
   if (KNOWN_UNROUTED.has(type)) return unavailable(type, 'unsupported')
+  if (type === 'channel_incident' || type === 'channel_job') {
+    const permission = access('channels.view', 'OTA_SYNC', false)
+    return permission?.allowed
+      ? { status: 'ready', kind: type, path: CHANNEL_HISTORY }
+      : unavailable(type, 'permission', permission?.message)
+  }
   if (type !== 'reservation' && type !== 'room') return null
   if (type === 'reservation' && !BOOKING_EVENTS.has(item.eventCode))
     return unavailable(type, 'unsupported')

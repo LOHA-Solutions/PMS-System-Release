@@ -47,6 +47,7 @@ from .models import (
     ChannelMapping,
     ChannelReviewResolution,
     ChannelRevision,
+    ChannelSyncIncident,
 )
 
 # Channex sends its own channel codes; hotels name booking sources as guests know them.
@@ -414,6 +415,7 @@ def post_extras(tenant_id, row, changes, reversal):
 def import_revision(
     tenant_id, entity, property_id, *, retry_review=False, verify_cancellation=None
 ):
+    from .exceptions import STAY_CHANGE_TASK, close_stay_tasks, raise_task
     from .service import request_publication
 
     # The tenant lock also serializes two first revisions before a booking link exists.
@@ -562,6 +564,8 @@ def import_revision(
                             "checkOut": row.check_out.isoformat(),
                         },
                     )
+                if row:
+                    close_stay_tasks(tenant_id, row.id, "OTA đã gửi bản hủy của booking này.")
                 outcome = "cancelled"
             else:
                 if not first and link.latest_status == "cancelled":
@@ -592,6 +596,12 @@ def import_revision(
                         apply_terms(revision, row)
                     else:
                         row = apply_stay(tenant_id, revision, row)
+                        close_stay_tasks(
+                            tenant_id,
+                            row.id,
+                            "Ngày và phòng của booking đã khớp với OTA.",
+                            ChannelSyncIncident.error_type == STAY_CHANGE_TASK,
+                        )
                 save_note(tenant_id, revision, row)
                 link.reservation_id = row.id
                 outcome = "imported"
@@ -666,8 +676,6 @@ def import_revision(
     db.session.flush()
     if outcome == "imported" and pending and not had_stay and review is None:
         # Someone may have entered it by hand while its earlier update waited for a person.
-        from .exceptions import raise_task
-
         raise_task(
             tenant_id,
             row.id,

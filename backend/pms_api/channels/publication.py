@@ -21,7 +21,7 @@ from ..pricing.engine import business_date
 from ..security import ApiError, set_context
 from ..subscriptions import lock_tenant
 from .client import DATE_FIELDS, ProviderError
-from .models import ChannelConnection, ChannelJob
+from .models import ChannelConnection, ChannelJob, ChannelMapping
 
 READ_DAYS = 200  # keeps every read below the client's response limit
 CONFIRM_PAUSES = (0.5, 1, 2, 4)  # Channex queues accepted updates before storing them
@@ -192,6 +192,15 @@ def same_stock(stored, row):
     return stored_stock(stored, row) == row["availability"]
 
 
+def excess_stock(stored, rows):
+    """The nights on which Channex sells more rooms than the hotel has."""
+    return [
+        row
+        for row in rows
+        if (count := stored_stock(stored, row)) is not None and count > row["availability"]
+    ]
+
+
 def lowered_stock(stored, row):
     """Channex may count the same sale itself; the next publication corrects the difference."""
     count = stored_stock(stored, row)
@@ -228,9 +237,79 @@ def confirm(read, property_id, rows, same, error_code, refused):
     return missing
 
 
+def read_catalogs(client, property_id):
+    return CachedCatalog(
+        {
+            resource: client.catalog(resource, property_id)
+            for resource in ("room_types", "rate_plans")
+        }
+    )
+
+
+def published_nights(tenant_id):
+    """(Channex room type, night) of everything the hotel put on sale before."""
+    from .service import publication_days
+
+    return {
+        (mapping.remote_room_type_id, night.isoformat())
+        for mapping in db.session.scalars(
+            select(ChannelMapping).where(
+                ChannelMapping.tenant_id == tenant_id, ChannelMapping.active.is_(True)
+            )
+        )
+        if mapping.published_ranges
+        for night in publication_days({"ranges": mapping.published_ranges})
+    }
+
+
+def lower_stock(tenant_id, job, connection, client):
+    """Take sold or closed rooms off the OTAs while the hotel has to reconcile its bookings.
+
+    New prices and additional rooms wait: the confirmation publishes the whole horizon. A
+    room type that was never published keeps what Channex holds for it.
+    """
+    from .service import ari_snapshot, publication_days, stock_settling, utcnow
+
+    property_id, details = connection.property_id, dict(job.payload)
+    if not publication_days(details):
+        return job, connection, 0
+    if job.error_code != "channel_stock_settling" and stock_settling(tenant_id, utcnow()):
+        # Channex may still count this OTA sale itself; a night that was lowered twice could
+        # not be raised again before the confirmation.
+        raise ProviderError("channel_stock_settling", retryable=True)
+    job.status, job.attempts = "processing", job.attempts + 1
+    connection.ari_available_at = utcnow() + timedelta(seconds=60)
+    lock_again = release(tenant_id, job, connection)
+    catalogs = read_catalogs(client, property_id)
+    job, connection = lock_again()
+    on_sale = published_nights(tenant_id)
+    rows = [
+        row
+        for row in ari_snapshot(tenant_id, connection, catalogs, details).availability
+        if (row["room_type_id"], row["date"]) in on_sale
+    ]
+    db.session.commit()
+    lower = excess_stock(read_nights(client.availability, property_id, rows), rows)
+    refused = lower and client.push_availability(date_ranges(lower, "room_type_id"))
+    unsent = lower and confirm(
+        client.availability,
+        property_id,
+        lower,
+        lowered_stock,
+        "channel_inventory_unverified",
+        refused,
+    )
+    job, connection = lock_again()
+    if unsent:
+        raise ProviderError(
+            "channel_stock_rejected", retryable=job.error_code != "channel_stock_rejected"
+        )
+    job.payload = {**job.payload, "stockOnly": connection.inventory_revision}
+    return job, connection, int(bool(lower))
+
+
 def publish_ari(tenant_id, job, connection, client):
     """Return the locked job and connection plus the posts used on the busiest endpoint."""
-    from .onboarding import require_reconciled
     from .service import (
         WAITING_ERRORS,
         ari_snapshot,
@@ -242,7 +321,8 @@ def publish_ari(tenant_id, job, connection, client):
         utcnow,
     )
 
-    require_reconciled(connection)
+    if connection.inventory_reconciled_at is None:
+        return lower_stock(tenant_id, job, connection, client)
     actor_id, property_id, details = job.actor_id, connection.property_id, dict(job.payload)
     if not publication_days(details):
         return job, connection, 0  # Queued before midnight for a night that has passed.
@@ -253,12 +333,7 @@ def publish_ari(tenant_id, job, connection, client):
     # Reserve pacing before releasing the lock, including process/DB failures.
     connection.ari_available_at = utcnow() + timedelta(seconds=60)
     lock_again = release(tenant_id, job, connection)
-    catalogs = CachedCatalog(
-        {
-            resource: client.catalog(resource, property_id)
-            for resource in ("room_types", "rate_plans")
-        }
-    )
+    catalogs = read_catalogs(client, property_id)
     job, connection = lock_again()
     planned = ari_snapshot(tenant_id, connection, catalogs, details)
     tonight = business_date(g.tenant)
@@ -276,12 +351,7 @@ def publish_ari(tenant_id, job, connection, client):
     began = utcnow()
     stock = read_nights(client.availability, property_id, planned.availability)
     rates = read_nights(client.restrictions, property_id, planned.restrictions)
-    lower = [
-        row
-        for row in planned.availability
-        if (count := stored_stock(stock, row)) is not None and count > row["availability"]
-    ]
-    if lower:
+    if lower := excess_stock(stock, planned.availability):
         push_stock(lower)
     changed = [
         row

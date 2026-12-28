@@ -182,9 +182,10 @@ export default function Reservations() {
   const rows = filtered.slice((currentPage - 1) * 10, currentPage * 10).map((b) => ({
     ...b,
     room: bookingRooms(b).join(', '),
-    roomType: roomTypes.find(
-      (t) => t.id === rooms.find((r) => r.id === (b.room || bookingRooms(b)[0]))?.typeId,
-    )?.name,
+    roomType: roomTypes
+      .filter((t) => rooms.some((r) => r.typeId === t.id && bookingRooms(b).includes(r.id)))
+      .map((t) => t.name)
+      .join(', '),
     nights: nights(b.checkIn, b.checkOut),
     total: money(b.total, b.currency),
   }))

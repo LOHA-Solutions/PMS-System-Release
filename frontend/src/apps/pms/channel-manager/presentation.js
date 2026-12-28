@@ -97,7 +97,7 @@ const errors = {
   channel_internal_error:
     'LOHA gặp lỗi khi xử lý yêu cầu này. Đặt phòng, giá và phòng trống được tự thử lại; nếu lỗi kéo dài, nhờ quản trị viên kiểm tra nhật ký hệ thống.',
   channel_stock_settling:
-    'Channex đang tự điều chỉnh phòng trống cho đặt phòng OTA vừa đến. LOHA đã giảm các đêm cần giảm và sẽ so lại sau ít giây.',
+    'Channex đang tự điều chỉnh phòng trống cho đặt phòng OTA vừa đến. LOHA sẽ so lại sau ít giây.',
   channel_bookings_pending:
     'Còn đặt phòng OTA chưa tải xong hoặc chưa rõ ngày ở, nên LOHA chỉ giảm phòng trống, chưa tăng. Hệ thống tự gửi tiếp sau khi các đặt phòng đó được xử lý.',
   booking_financial_extras_unsupported:
@@ -171,6 +171,8 @@ const incidentTypes = {
     'Booking OTA đã ghi khách không đến trong PMS nhưng OTA chưa biết. Báo khách không đến trên trang quản trị của OTA trong thời hạn của kênh.',
   local_stay_change_requires_provider_confirmation:
     'Booking OTA đã đổi ngày hoặc phòng trong PMS nhưng OTA chưa biết. Cập nhật thay đổi trên trang quản trị của OTA nếu cần.',
+  inventory_waits_for_reconciliation:
+    'Khách sạn chưa xác nhận đối chiếu nên giá mới, ngày mở bán lại và phòng tăng thêm chưa lên OTA; LOHA chỉ giảm phòng trống. Đối chiếu rồi xác nhận, việc này tự đóng.',
   reviewed_booking_imported_check_duplicate:
     'OTA gửi bản cập nhật mới nên LOHA đã tự nhập booking này và đóng mục chờ đối soát. Nếu khách sạn đã nhập tay booking đó trước, hãy hủy một trong hai để không giữ trùng phòng.',
 }
@@ -213,6 +215,7 @@ const channelJobLabels = {
 export function channelJobLabel(job) {
   if (job.kind === 'pull_bookings')
     return job.revisionId ? 'Xử lý cập nhật đặt phòng' : 'Kiểm tra cập nhật đặt phòng'
+  if (job.stockOnly) return 'Chỉ giảm phòng trống'
   return channelJobLabels[job.kind] || 'Đồng bộ kênh phân phối'
 }
 
@@ -224,6 +227,8 @@ export function channelJobSuccessMessage(job) {
   if (job.kind === 'ack_revision') return 'Đã xác nhận cập nhật với Channex.'
   if (job.kind === 'load_bookings')
     return 'Đã yêu cầu OTA gửi đặt phòng cũ. Nhận cập nhật và đối chiếu đặt phòng, tồn phòng trước khi xác nhận.'
+  if (job.stockOnly)
+    return 'Đã giảm phòng trống nơi cần giảm. Giá mới, ngày mở bán lại và phòng tăng thêm chờ khách sạn xác nhận đối chiếu.'
   return 'Đồng bộ hoàn tất'
 }
 

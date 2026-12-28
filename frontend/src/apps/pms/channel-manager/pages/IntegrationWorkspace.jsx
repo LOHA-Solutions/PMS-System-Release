@@ -1,5 +1,5 @@
 import { t as tUi, tr as labelUi, useI18n } from '../../../../shared/i18n/useI18n.js'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useRef } from 'react'
 import {
   ArrowRight,
@@ -12,11 +12,12 @@ import {
   RefreshCw,
   Settings2,
   ShieldCheck,
+  TriangleAlert,
 } from 'lucide-react'
 import LinkedChannexTools from '../../../manager/channex/components/LinkedChannexTools'
 import { useChannels } from '../useChannels'
 import { useRevealActive } from '../../components/useRevealActive'
-import { integrationState, integrationTab } from '../integration'
+import { integrationState, integrationTab, RECONCILIATION_HASH } from '../integration'
 import { connectionStatus } from '../presentation'
 import { ChannelWorkspace } from './OTA'
 import { HistoryWorkspace } from './OTAHistory'
@@ -38,7 +39,8 @@ export default function IntegrationWorkspace({
   hideHeading = false,
 }) {
   useI18n()
-  const [params, setParams] = useSearchParams()
+  const navigate = useNavigate(),
+    [params, setParams] = useSearchParams()
   const manager = ['SUPER_ADMIN', 'SYSTEM_MANAGER'].includes(pms.user?.globalRole)
   const requested = params.get('tab') || initialTab
   const tab =
@@ -62,6 +64,11 @@ export default function IntegrationWorkspace({
       next.set('tab', value)
       return next
     })
+  }
+  function openReconciliation() {
+    const next = new URLSearchParams(params)
+    next.set('tab', 'connection')
+    navigate({ search: '?' + next, hash: RECONCILIATION_HASH })
   }
   const props = {
     pms,
@@ -120,6 +127,19 @@ export default function IntegrationWorkspace({
           </button>
         ))}
       </nav>
+      {state.heldBack && (
+        <div className="ota-notice ota-notice--warning" role="status">
+          <TriangleAlert size={18} aria-hidden="true" />
+          <span>{tUi('channels.onboarding.heldBack')}</span>
+          <button
+            type="button"
+            className="ota-button ota-button--small"
+            onClick={openReconciliation}
+          >
+            {tUi('channels.onboarding.open')}
+          </button>
+        </div>
+      )}
       {tab === 'overview' && (
         <>
           {query.loading ? (

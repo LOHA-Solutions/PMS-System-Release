@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Eye, Info } from 'lucide-react'
 import { tr as labelUi, useI18n } from '../../../../shared/i18n/useI18n.js'
+import { formatDate } from '../../../../shared/lib/date.js'
 import { money } from '../../data/model'
 import { syncRangeError } from '../integration'
 import { useChannels } from '../useChannels'
@@ -98,7 +99,7 @@ export default function AriPreview({ pms, range, connection, mappings, disabled,
               <tbody>
                 {preview.data.rows.map((row) => (
                   <tr key={`${row.channexRatePlanId}:${row.date}`}>
-                    <td>{row.date}</td>
+                    <td>{formatDate(row.date)}</td>
                     <td>{row.roomTypeName}</td>
                     <td>
                       {row.rate == null ? labelUi('Không gửi giá') : money(row.rate, row.currency)}

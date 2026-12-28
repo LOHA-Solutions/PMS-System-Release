@@ -327,12 +327,12 @@ function PaymentMethods() {
             key: 'type',
             label: 'Loại',
             options: [
-              'CASH',
-              'BANK_TRANSFER',
-              'CREDIT_CARD',
-              'DEBIT_CARD',
-              'E_WALLET',
-              'CITY_LEDGER',
+              { value: 'CASH', label: tUi('billing.paymentMethod.cash') },
+              { value: 'BANK_TRANSFER', label: tUi('billing.paymentMethod.bank') },
+              { value: 'CREDIT_CARD', label: labelUi('Thẻ tín dụng') },
+              { value: 'DEBIT_CARD', label: labelUi('Thẻ ghi nợ') },
+              { value: 'E_WALLET', label: labelUi('Ví điện tử') },
+              { value: 'CITY_LEDGER', label: labelUi('Công nợ công ty') },
             ],
           },
         ]}
@@ -343,7 +343,14 @@ function PaymentMethods() {
         activation
         fields={[
           { key: 'name', label: 'Tên quỹ' },
-          { key: 'type', label: 'Loại', options: ['cash', 'bank'] },
+          {
+            key: 'type',
+            label: 'Loại',
+            options: [
+              { value: 'cash', label: tUi('billing.paymentMethod.cash') },
+              { value: 'bank', label: tUi('common.bank') },
+            ],
+          },
           {
             key: 'currency',
             label: 'Tiền tệ',

@@ -4,6 +4,7 @@ import { phonePattern } from '../../../../shared/lib/phone.js'
 import { tr as labelUi, t as tUi, useI18n } from '../../../../shared/i18n/useI18n.js'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { useDraftGuard } from '../../../../shared/drafts/DraftGuardProvider'
+import { AccessLink } from '../../../../shared/components/AccessControl'
 import { usePms } from '../../data/usePms'
 import { today, addDays, nights, money as formatMoney } from '../../data/model'
 import LegacyOverlay from '../../components/LegacyOverlay'
@@ -88,6 +89,12 @@ function isValidISODate(value) {
 }
 const INVALID_DATE = '.date-input-control [aria-invalid="true"]'
 
+// OTA bookings arrive by themselves; one entered here rarely comes from an OTA.
+function defaultSource(sources) {
+  const offered = sources.filter((source) => source.active !== false)
+  return (offered.find((source) => source.type !== 'OTA') || offered[0])?.name || ''
+}
+
 // intent="walk-in" (diagram empty-room Check-in) only creates a CONFIRMED
 // booking; check-in stays a separate explicit action in the booking details.
 export default function BookingModal({
@@ -119,7 +126,7 @@ export default function BookingModal({
   const [form, setForm] = useState({
     guest: '',
     phone: '',
-    source: bookingSources.find((s) => s.active !== false)?.name || '',
+    source: defaultSource(bookingSources),
     checkIn: initCheckIn,
     checkOut: initCheckOut,
     checkInTime: settings.checkInTime,
@@ -515,6 +522,7 @@ export default function BookingModal({
                     {labelUi('Nguồn đặt phòng')} <span style={{ color: '#dc3545' }}>*</span>
                   </label>
                   <select
+                    required
                     aria-label={labelUi('Nguồn đặt phòng')}
                     value={form.source}
                     onChange={(e) => update('source', e.target.value)}
@@ -528,6 +536,14 @@ export default function BookingModal({
                         </option>
                       ))}
                   </select>
+                  {!form.source && (
+                    <small className="booking-create-hint" role="status">
+                      {labelUi('Chưa có nguồn đặt phòng nên chưa tạo được booking.')}{' '}
+                      <AccessLink to="/id/settings?section=services&tab=sources">
+                        {labelUi('Thêm nguồn đặt phòng')}
+                      </AccessLink>
+                    </small>
+                  )}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <label style={{ fontSize: '13px', color: '#495057', fontWeight: 'bold' }}>

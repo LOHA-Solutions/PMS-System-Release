@@ -150,7 +150,7 @@ export function ChannelWorkspace({
       const closing = path === 'mappings' && result.pauseRequested
       setMessage({
         text: closing
-          ? 'Đã yêu cầu đóng bán trên Channex. Ghép nối sẽ tạm dừng sau khi worker xử lý thành công.'
+          ? 'Đã yêu cầu đóng bán trên Channex. Ghép nối tạm dừng ngay khi Channex nhận xong.'
           : path === 'jobs'
             ? 'Đã thêm vào hàng đợi. Theo dõi kết quả tại Lịch sử đồng bộ.'
             : path === 'mappings'
