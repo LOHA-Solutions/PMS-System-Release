@@ -14,6 +14,7 @@ import {
   today,
 } from '../../data/model'
 import BookingTabs from './BookingTabs'
+import OtaBookingInfo, { isOtaBooking, OtaPrepaidNotice } from './OtaBookingInfo'
 import StayChangeForm from './StayChangeForm'
 import { openBookingDocument } from '../bookingDocument'
 import { bookingEditInput } from '../bookingDraft'
@@ -28,6 +29,7 @@ import {
   Calendar,
   CreditCard,
   Clock,
+  Globe,
   Phone,
   Mail,
   ChevronDown,
@@ -353,6 +355,7 @@ export default function BookingDetailPanel({
                   <strong>{money(booking.balance)}</strong>
                 </div>
               </div>
+              <OtaPrepaidNotice booking={booking} />
               <div className="booking-detail-lifecycle">
                 {booking.status === 'CONFIRMED' &&
                   access('reservations.write', 'RESERVATION_VIEW').allowed && (
@@ -437,6 +440,7 @@ export default function BookingDetailPanel({
                   aria-label={labelUi('Xác nhận hủy đặt phòng')}
                 >
                   <p>{labelUi('Xác nhận hủy booking? Phòng sẽ được mở bán lại.')}</p>
+                  {isOtaBooking(booking) && <p>{tUi('bookingOta.cancelWarning')}</p>}
                   <div className="booking-detail-form-actions">
                     <button
                       type="button"
@@ -469,6 +473,7 @@ export default function BookingDetailPanel({
                       'Xác nhận khách không đến? Phòng sẽ được mở bán lại. Giá đã chốt và các giao dịch cũ được giữ nguyên; tính phí, thu tiền hoặc hoàn tiền cần xử lý riêng.',
                     )}
                   </p>
+                  {isOtaBooking(booking) && <p>{tUi('bookingOta.noShowWarning')}</p>}
                   <div className="booking-detail-form-actions">
                     <button
                       type="button"
@@ -572,6 +577,11 @@ export default function BookingDetailPanel({
                       />
                     </div>
                   </Card>
+                  {isOtaBooking(booking) && (
+                    <Card title={tUi('bookingOta.title')} icon={<Globe size={17} />}>
+                      <OtaBookingInfo booking={booking} />
+                    </Card>
+                  )}
                 </div>
                 <div className="booking-detail-column">
                   <Card title={labelUi('Chi tiết lưu trú')} icon={<Calendar size={17} />}>

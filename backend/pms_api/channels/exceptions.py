@@ -2,7 +2,7 @@
 
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from flask import g, request
 from sqlalchemy import func, select
@@ -19,13 +19,21 @@ from ..bookings.routes import (
     totals,
 )
 from ..core_models import TenantUser, User, utcnow
+from ..currencies import is_hotel_currency
 from ..extensions import db
 from ..finance.routes import begin, finish, pagination
+from ..pricing.engine import business_date
 from ..security import ApiError, audit, payload, require_tenant
 from .access import require_channel_access
 from .client import ChannexClient, ProviderError, remote_id
 from .credentials import load_credentials
-from .importer import review_details, revision_identity
+from .importer import (
+    active_rooms,
+    open_reviews,
+    publish_reviews,
+    review_details,
+    revision_identity,
+)
 from .models import (
     ChannelActionReceipt,
     ChannelBooking,
@@ -37,7 +45,15 @@ from .models import (
     ChannelSyncIncident,
 )
 
-INCIDENT_EVENTS = {"sync_error", "sync_warning", "rate_error"}
+# Each of these stops prices, stock or bookings on a channel without any sync error.
+CHANNEL_WARNINGS = {
+    "disconnect_channel",
+    "disconnect_listing",
+    "deactivate_channel",
+    "channel_removal_warning",
+    "property_removal_warning",
+}
+INCIDENT_EVENTS = {"sync_error", "sync_warning", "rate_error"} | CHANNEL_WARNINGS
 
 
 def incident_json(row):
@@ -64,6 +80,16 @@ def receive_incident(tenant_id, data):
         or body.get("property_id", data["property_id"]) != data["property_id"]
     ):
         raise ApiError(422, "invalid_channel_webhook", "Nội dung webhook không hợp lệ.")
+    event = data["event"]
+    if event in CHANNEL_WARNINGS:
+        names = (body.get(key) for key in ("channel_name", "title", "ota_name", "property_name"))
+        body = {
+            **body,
+            "error_type": event,
+            "channel_name": next(filter(None, names), None),
+            "date": body.get("removal_date"),
+        }
+        event = "sync_warning"
     details = {}
     for name in ("channel_id", "channel_event_id", "rate_plan_id", "room_type_id"):
         if body.get(name) is not None:
@@ -85,12 +111,12 @@ def receive_incident(tenant_id, data):
             if stamp.tzinfo is None:
                 raise ValueError
             details["timestamp"] = stamp.astimezone(UTC).isoformat()
-        except (ValueError, TypeError, OverflowError):
+        except ValueError, TypeError, OverflowError:
             raise ApiError(
                 422, "invalid_channel_webhook", "Thời điểm sự kiện không hợp lệ."
             ) from None
     identity = details.get("channel_event_id") or json.dumps(details, sort_keys=True)
-    fingerprint = hashlib.sha256((data["event"] + ":" + identity).encode()).hexdigest()
+    fingerprint = hashlib.sha256((event + ":" + identity).encode()).hexdigest()
     row = db.session.scalar(
         select(ChannelSyncIncident).where(
             ChannelSyncIncident.tenant_id == tenant_id,
@@ -102,7 +128,7 @@ def receive_incident(tenant_id, data):
     row = ChannelSyncIncident(
         tenant_id=tenant_id,
         fingerprint=fingerprint,
-        event_code=data["event"],
+        event_code=event,
         channel_id=details.get("channel_id"),
         channel_event_id=details.get("channel_event_id"),
         channel_name=details.get("channel_name", details.get("channel", "")),
@@ -118,6 +144,45 @@ def receive_incident(tenant_id, data):
         {"eventCode": row.event_code, "channelId": row.channel_id, "status": "failed"},
     )
     return row
+
+
+def raise_task(tenant_id, reservation_id, event_id, name, error_type):
+    """Show something LOHA noticed about a stay together with the channels' own warnings."""
+    property_id = db.session.scalar(
+        select(ChannelConnection.property_id).where(ChannelConnection.tenant_id == tenant_id)
+    )
+    incident = receive_incident(
+        tenant_id,
+        {
+            "property_id": property_id,
+            "event": "sync_warning",
+            "timestamp": utcnow().isoformat(),
+            "payload": {
+                "channel_name": name,
+                "error_type": error_type,
+                "channel_event_id": event_id,
+            },
+        },
+    )
+    incident.details = {**incident.details, "reservationId": reservation_id}
+
+
+def warn_local_change(tenant_id, reservation_id, entry, name, error_type):
+    """An OTA never hears about a stay changed in the PMS; keep a task until someone tells it."""
+    link = db.session.scalar(
+        select(ChannelBooking).where(
+            ChannelBooking.tenant_id == tenant_id,
+            ChannelBooking.reservation_id == reservation_id,
+        )
+    )
+    # A cancelled booking or an open review means the hotel is following the OTA's own update.
+    if (
+        link is None
+        or link.latest_status == "cancelled"
+        or open_reviews(tenant_id, link.booking_id)
+    ):
+        return
+    raise_task(tenant_id, reservation_id, entry.id, name, error_type)
 
 
 class IncidentsView(CommonMethodView):
@@ -244,6 +309,51 @@ class IncidentActionView(CommonMethodView):
         return response
 
 
+def settled_commission(previous, reported, revision_id, limit):
+    """Replace what the OTA reported before; without a usable amount the hotel's rate counts."""
+    if reported is None:
+        return previous
+    commission = {
+        name: value
+        for name, value in (previous or {}).items()
+        if name not in {"providerAmount", "providerRevisionId", "basis"}
+    }
+    try:
+        amount = money_value(reported, allow_zero=True, limit=limit)
+    except ApiError:
+        return commission
+    return {
+        **commission,
+        "providerAmount": str(amount),
+        "providerRevisionId": revision_id,
+        "basis": "provider_amount",
+    }
+
+
+def answers_for(booking, rooms, sold, details, linked):
+    """Whether this stay holds the nights and rooms the OTA sold."""
+    from ..reconciliation.business_days import last_closed_day
+    from .service import review_window
+
+    window = review_window(details)
+    if not window:
+        return True  # Without readable dates only the person who settles it can tell.
+    (arrival, departure), today = window[0], business_date(g.tenant)
+    if closed_day := last_closed_day(g.tenant.id):
+        # Nobody can enter the nights of a closed business day any more.
+        arrival = max(arrival, closed_day + timedelta(days=1))
+    if booking.status == "CONFIRMED":
+        return (booking.check_in, booking.check_out, rooms) == (arrival, departure, sold)
+    if booking.status == "IN_HOUSE":
+        # The guest may have stayed on; the nights the OTA sold must be covered.
+        return booking.check_in <= arrival and departure <= booking.check_out and sold <= rooms
+    if linked and booking.status != "NO_SHOW":
+        return True
+    # A stay that is over answers for nights that have begun, never for a later visit.
+    shared = booking.check_in < departure and arrival < booking.check_out
+    return arrival <= today and (linked or shared or departure <= arrival)
+
+
 class ResolveBookingReviewView(CommonMethodView):
     @staticmethod
     @require_tenant("channels.write")
@@ -296,7 +406,7 @@ class ResolveBookingReviewView(CommonMethodView):
             )
             .with_for_update()
         )
-        if link is None or link.latest_revision_id != review.revision_id:
+        if link is None or review.revision_at < link.latest_revision_at:
             raise ApiError(
                 409, "review_superseded", "Có cập nhật mới hơn; xử lý bản mới nhất trước."
             )
@@ -307,7 +417,13 @@ class ResolveBookingReviewView(CommonMethodView):
                 ChannelBooking.id != link.id,
             )
         )
-        if other or (link.reservation_id is not None and link.reservation_id != booking.id):
+        relinked = link.reservation_id is not None and link.reservation_id != booking.id
+        if other or (
+            relinked
+            # Only a stay that was closed here can be replaced by the one that takes its place.
+            and find_reservation(tenant_id, link.reservation_id, locked=True).status
+            not in {"CANCELLED", "NO_SHOW"}
+        ):
             raise ApiError(
                 409, "booking_already_linked", "Booking đã được liên kết; không thay thế lịch sử."
             )
@@ -341,28 +457,36 @@ class ResolveBookingReviewView(CommonMethodView):
                 "Chưa xác minh được cập nhật gốc từ Channex.",
             ) from None
         raw = entity["attributes"]
-        provider_total = money_value(raw.get("amount"), allow_zero=True)
+        entered_total = money_value(data.get("providerTotal"), allow_zero=True)
+        try:
+            provider_total = money_value(raw.get("amount"), allow_zero=True)
+        except ApiError:
+            provider_total = entered_total  # read on the OTA; its update has no usable total
         total, _, _ = totals(booking)
         if (
-            money_value(data.get("providerTotal"), allow_zero=True) != provider_total
+            entered_total != provider_total
             or money_value(data.get("expectedTotal"), allow_zero=True) != total
         ):
             raise ApiError(
                 409, "review_totals_changed", "Số tiền PMS hoặc Channex đã khác bản đối chiếu."
             )
         cancelled = review.provider_status == "cancelled"
-        if (
-            booking.currency != raw.get("currency")
-            or (cancelled and booking.status not in {"CANCELLED", "NO_SHOW", "CHECKED_OUT"})
-            or (not cancelled and booking.status not in {"CONFIRMED", "IN_HOUSE", "CHECKED_OUT"})
-        ):
+        linked = link.reservation_id == booking.id
+        allowed = {"NO_SHOW", "CHECKED_OUT"} | (set() if cancelled else {"CONFIRMED", "IN_HOUSE"})
+        # The hotel may keep a stay closed that it cancelled itself, but a guest the OTA
+        # brings back after its own cancellation needs a stay again.
+        if cancelled or (linked and link.cancellation_verified_at is None):
+            allowed.add("CANCELLED")
+        # A total in a currency LOHA does not offer can only be entered converted.
+        converted = not is_hotel_currency(raw.get("currency"))
+        if booking.status not in allowed or not (converted or booking.currency == raw["currency"]):
             raise ApiError(
                 409,
                 "review_booking_mismatch",
                 "Tiền tệ hoặc trạng thái booking chưa được xử lý phù hợp.",
             )
+        details = review_details(entity)
         if not cancelled:
-            raw_rooms = raw.get("rooms")
             room_counts = (
                 select(func.count(ReservationNight.id).label("rooms"))
                 .where(
@@ -372,17 +496,14 @@ class ResolveBookingReviewView(CommonMethodView):
                 .group_by(ReservationNight.date)
                 .subquery()
             )
-            room_count = db.session.scalar(select(func.max(room_counts.c.rooms)))
-            if (
-                (booking.check_in.isoformat(), booking.check_out.isoformat())
-                != (raw.get("arrival_date"), raw.get("departure_date"))
-                or not isinstance(raw_rooms, list)
-                or len(raw_rooms) != room_count
-            ):
+            room_count = db.session.scalar(select(func.max(room_counts.c.rooms))) or 0
+            sold = len(active_rooms(raw.get("rooms")))
+            if not answers_for(booking, room_count, sold, details, linked):
                 raise ApiError(
                     409,
                     "review_stay_mismatch",
-                    "Sửa ngày và phân bổ phòng trong booking PMS trước khi đối soát.",
+                    "Ngày hoặc số phòng của booking PMS chưa khớp với OTA. "
+                    "Sửa booking đó hoặc chọn booking khác rồi đối soát lại.",
                 )
         room_total = db.session.scalar(
             select(func.coalesce(func.sum(ReservationNight.price), 0)).where(
@@ -399,10 +520,10 @@ class ResolveBookingReviewView(CommonMethodView):
             .group_by(Charge.kind)
         ).all()
         snapshot = {
-            "provider": review_details(entity),
+            "provider": details,
             "providerTotal": str(provider_total),
             "hotelTotal": str(total),
-            "difference": str(total - provider_total),
+            "difference": None if converted else str(total - provider_total),
             "roomNet": str(room_total),
             "charges": {kind: str(amount) for kind, amount in charges},
             "bookingVersion": booking.version,
@@ -420,11 +541,15 @@ class ResolveBookingReviewView(CommonMethodView):
         db.session.flush()
         pricing = dict(booking.pricing_snapshot or {})
         channel = dict(pricing.get("channel") or {})
+        # The hotel settled these lines by hand; a later revision must not adjust them again.
+        for name in ("extras", "chargeIds"):
+            channel.pop(name, None)
         channel.update(
             provider="channex",
             bookingId=review.booking_id,
             revisionId=review.revision_id,
             lastManualResolutionId=resolution.id,
+            currency=raw.get("currency"),
             amount=str(provider_total),
             hotelAmount=str(total),
             paymentCollect=raw.get("payment_collect")
@@ -433,20 +558,16 @@ class ResolveBookingReviewView(CommonMethodView):
             else None,
         )
         pricing["channel"] = channel
-        if raw.get("ota_commission") is not None:
-            commission = dict(pricing.get("commission") or {})
-            commission.update(
-                providerAmount=str(
-                    money_value(raw["ota_commission"], allow_zero=True, limit=provider_total)
-                ),
-                providerRevisionId=review.revision_id,
-                basis="provider_amount",
+        if not converted:
+            pricing["commission"] = settled_commission(
+                pricing.get("commission"),
+                raw.get("ota_commission"),
+                review.revision_id,
+                provider_total,
             )
-            pricing["commission"] = commission
         booking.pricing_snapshot = pricing
-        link.reservation_id = booking.id
-        if cancelled:
-            link.cancellation_verified_at = utcnow()
+        link.reservation_id, link.latest_status = booking.id, review.provider_status
+        link.cancellation_verified_at = utcnow() if cancelled else None
         receipt = ChannelRevision(
             tenant_id=tenant_id,
             revision_id=review.revision_id,
@@ -507,6 +628,7 @@ class ResolveBookingReviewView(CommonMethodView):
                 "snapshot": snapshot,
             },
         )
+        publish_reviews(tenant_id, pending)
         response = {
             "id": resolution.id,
             "reviewId": review.id,

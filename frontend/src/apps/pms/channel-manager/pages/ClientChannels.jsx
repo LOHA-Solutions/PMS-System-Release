@@ -63,7 +63,7 @@ export function ClientChannelWorkspace({
       .then((result) => {
         if (result.channel?.id !== callback.channelId)
           throw new Error(
-            'Thông tin xác nhận Airbnb chưa hợp lệ. Tải lại danh sách kênh để kiểm tra.',
+            labelUi('Thông tin xác nhận Airbnb chưa hợp lệ. Tải lại danh sách kênh để kiểm tra.'),
           )
         if (current) setOauth({ confirmed: true })
       })
@@ -88,7 +88,7 @@ export function ClientChannelWorkspace({
             </>
           )}
           <p>
-            Quản lý Booking.com, Airbnb và các kênh bán của{' '}
+            {labelUi('Quản lý Booking.com, Airbnb và các kênh bán của')}{' '}
             {pms.tenant?.name || labelUi('khách sạn đang chọn')}.
           </p>
         </div>
@@ -155,7 +155,7 @@ export function ClientChannelWorkspace({
       {channelMessage && (
         <div className="ota-notice ota-notice--success" role="status">
           <CheckCircle2 size={18} aria-hidden="true" />
-          <span>{channelMessage}</span>
+          <span>{labelUi(channelMessage)}</span>
         </div>
       )}
       {query.error && (
@@ -223,7 +223,7 @@ export function ClientChannelWorkspace({
                   account={{ id: tenantId, environment: connection.environment }}
                   property={{
                     id: connection.propertyId,
-                    name: pms.tenant?.name || 'Khách sạn đang chọn',
+                    name: pms.tenant?.name || labelUi('Khách sạn đang chọn'),
                   }}
                   operations={operations}
                   canWrite={canWrite}

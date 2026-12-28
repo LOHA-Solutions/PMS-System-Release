@@ -146,7 +146,7 @@ def database_check():
 
 @click.command("process-channel-jobs")
 @click.option("--tenant", help="Limit processing to one hotel; omit for all pending hotels.")
-@click.option("--limit", type=click.IntRange(1, 100), default=10, show_default=True)
+@click.option("--limit", type=click.IntRange(1, 100), default=100, show_default=True)
 @click.option("--watch", is_flag=True, help="Keep polling; run as a separate worker service.")
 @click.option("--interval", type=click.IntRange(5, 300), default=15, show_default=True)
 @with_appcontext
@@ -174,9 +174,22 @@ def process_channel_jobs(tenant, limit, watch, interval):
                 connections = connections.where(ChannelConnection.tenant_id == tenant)
             tenant_ids = db.session.scalars(statement.union(connections)).all()
             db.session.rollback()
-            count = sum(
-                process_jobs(tenant_id, limit=limit, schedule=True) for tenant_id in tenant_ids
-            )
+            count = 0
+            for tenant_id in tenant_ids:
+                try:
+                    count += process_jobs(tenant_id, limit=limit, schedule=True)
+                # One hotel's broken data must not stop the hotels after it.
+                except DBAPIError as error:
+                    sqlstate = getattr(error.orig, "sqlstate", None)
+                    if sqlstate is None:
+                        raise  # The database itself does not answer.
+                    db.session.rollback()
+                    current_app.logger.error(
+                        "Channel worker failed tenant=%s sqlstate=%s", tenant_id, sqlstate
+                    )
+                except Exception:
+                    db.session.rollback()
+                    current_app.logger.exception("Channel worker failed tenant=%s", tenant_id)
             record_worker_heartbeat("channels", tenant_id=tenant, interval=interval, succeeded=True)
             if count or not watch:
                 click.echo(f"Processed {count} channel jobs.")

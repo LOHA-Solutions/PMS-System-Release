@@ -965,6 +965,9 @@
   min-width: 140px;
   max-width: 200px;
 }
+.ota-retry-action + .ota-button {
+  margin-top: 8px;
+}
 .ota-history-footer {
   display: flex;
   align-items: flex-start;

@@ -19,12 +19,18 @@ BASES = {
     "production": "https://app.channex.io/api/v1",
 }
 MAX_RESPONSE = 2 * 1024 * 1024
+FEED_PAGES = 100
+DATE_FIELDS = {"date", "date_from", "date_to"}
+ARI_FIELDS = DATE_FIELDS | {"availability", "rate", "stop_sell"}
 
 
 class ProviderError(Exception):
-    def __init__(self, code, retryable=False, *, http_status=None, failure_type=None):
+    def __init__(
+        self, code, retryable=False, *, http_status=None, failure_type=None, retry_after=0
+    ):
         self.code, self.retryable = code, retryable
         self.http_status, self.failure_type = http_status, failure_type
+        self.retry_after = retry_after
         super().__init__(code)
 
 
@@ -38,8 +44,14 @@ def remote_id(value):
         if not isinstance(value, str) or len(value) != 36:
             raise ValueError
         return str(UUID(value))
-    except (ValueError, TypeError, AttributeError):
+    except ValueError, TypeError, AttributeError:
         raise ProviderError("invalid_remote_id") from None
+
+
+def wait_seconds(headers):
+    """Seconds Channex asks to wait after a 429; at most the hour of its longest short limit."""
+    value = str((headers or {}).get("Retry-After") or "")
+    return min(int(value), 3600) if value.isascii() and value.isdigit() else 0
 
 
 def finite_number(value):
@@ -72,6 +84,7 @@ class ChannexClient:
         *,
         allow_async=False,
         allow_empty=False,
+        allow_warnings=False,
         timeout=15,
     ):
         url = self.base + path + ("?" + urlencode(query) if query else "")
@@ -112,7 +125,7 @@ class ChannexClient:
                 raise ProviderError("provider_invalid_response")
             if not isinstance(result.get("meta", {}), dict):
                 raise ProviderError("provider_invalid_response")
-            if result.get("meta", {}).get("warnings"):
+            if result.get("meta", {}).get("warnings") and not allow_warnings:
                 raise ProviderError("provider_rejected")
             return {**result, "_http_status": status} if allow_async or allow_empty else result
         except HTTPError as error:
@@ -125,7 +138,10 @@ class ChannexClient:
                 else "provider_rejected"
             )
             raise ProviderError(
-                code, error.code == 429 or error.code >= 500, http_status=error.code
+                code,
+                error.code == 429 or error.code >= 500,
+                http_status=error.code,
+                retry_after=wait_seconds(error.headers) if error.code == 429 else 0,
             ) from None
         except (URLError, TimeoutError, socket.timeout, OSError, HTTPClientError) as error:
             reason = error.reason if isinstance(error, URLError) else error
@@ -140,36 +156,49 @@ class ChannexClient:
             else:
                 failure_type = "transport"
             raise ProviderError("provider_unavailable", True, failure_type=failure_type) from None
-        except (ValueError, UnicodeDecodeError, RecursionError):
+        except ValueError, UnicodeDecodeError, RecursionError:
             raise ProviderError("provider_invalid_response") from None
 
-    def feed(self, property_id, page=1):
-        if type(page) is not int or not 1 <= page <= 2**31 - 1:
-            raise ProviderError("provider_invalid_response")
-        result = self._request(
-            "GET",
-            "/booking_revisions/feed",
-            query={
-                "filter[property_id]": remote_id(property_id),
-                "order[inserted_at]": "asc",
-                "pagination[page]": page,
-                "pagination[limit]": 100,
-            },
-        )
-        rows = result.get("data")
-        meta = result.get("meta", {})
-        total = meta.get("total", len(rows) if isinstance(rows, list) else 0)
-        if (
-            not isinstance(rows, list)
-            or len(rows) > 100
-            or type(meta.get("page", page)) is not int
-            or meta.get("page", page) != page
-            or meta.get("limit", 100) != 100
-            or type(total) is not int
-            or total < len(rows)
-        ):
-            raise ProviderError("provider_invalid_response")
-        return rows
+    def feed(self, property_id):
+        """Ids of all revisions Channex still waits for an ACK on, oldest first."""
+        property_id, revisions = remote_id(property_id), []
+        for page in range(1, FEED_PAGES + 1):
+            result = self._request(
+                "GET",
+                "/booking_revisions/feed",
+                query={
+                    "filter[property_id]": property_id,
+                    "order[inserted_at]": "asc",
+                    "pagination[page]": page,
+                    "pagination[limit]": 100,
+                },
+            )
+            rows = result.get("data")
+            meta = result.get("meta", {})
+            size, total = meta.get("limit", 100), meta.get("total")
+            if (
+                not isinstance(rows, list)
+                or len(rows) > 100
+                or type(meta.get("page", page)) is not int
+                or meta.get("page", page) != page
+                or type(size) is not int
+                or not 1 <= size <= 100
+                or (total is not None and (type(total) is not int or total < len(rows)))
+            ):
+                raise ProviderError("provider_invalid_response")
+            for entity in rows:
+                if (
+                    not isinstance(entity, dict)
+                    or not isinstance(entity.get("attributes"), dict)
+                    or entity["attributes"].get("property_id") != property_id
+                ):
+                    raise ProviderError("provider_invalid_response")
+                revisions.append(remote_id(entity.get("id")))
+            if not rows or (
+                len(rows) < size if total is None else (page - 1) * size + len(rows) >= total
+            ):
+                return revisions
+        raise ProviderError("provider_response_too_large")
 
     def property(self, property_id):
         property_id = remote_id(property_id)
@@ -223,7 +252,11 @@ class ChannexClient:
         return entity
 
     def setup_webhook(self, property_id, callback_url, webhook_secret):
-        """Reconcile only our exact property callback, including after an uncertain commit."""
+        """Reconcile the one webhook of this hotel, including after an uncertain commit.
+
+        Channex allows one webhook per callback: after a hotel moves to another
+        property, its existing webhook is moved instead of adding a second one.
+        """
         property_id = remote_id(property_id)
         if (
             not isinstance(webhook_secret, str)
@@ -232,17 +265,18 @@ class ChannexClient:
         ):
             raise ProviderError("credentials_unavailable")
 
+        def ours(entity):
+            attributes = entity["attributes"]
+            return (
+                attributes.get("callback_url") == callback_url
+                and attributes.get("is_global", False) is False
+            )
+
         def matches(entity):
             try:
-                attributes = entity["attributes"]
                 related = entity["relationships"].get("property", {}).get("data")
-                return (
-                    attributes.get("callback_url") == callback_url
-                    and attributes.get("is_global", False) is False
-                    and isinstance(related, dict)
-                    and related.get("id") == property_id
-                )
-            except (KeyError, TypeError, AttributeError):
+                return ours(entity) and related["id"] == property_id
+            except KeyError, TypeError, AttributeError:
                 raise ProviderError("provider_invalid_response") from None
 
         found, seen, expected_total = [], set(), None
@@ -275,7 +309,7 @@ class ChannexClient:
                 if webhook_id in seen:
                     raise ProviderError("provider_invalid_response")
                 seen.add(webhook_id)
-                if matches(entity):
+                if ours(entity):
                     found.append(entity)
             if len(seen) == total:
                 break
@@ -296,7 +330,7 @@ class ChannexClient:
         if found:
             entity = found[0]
             webhook_id = remote_id(entity["id"])
-            if all(
+            if matches(entity) and all(
                 entity["attributes"].get(key) == value
                 for key, value in values.items()
                 if key != "property_id"
@@ -357,13 +391,26 @@ class ChannexClient:
             raise ProviderError("provider_invalid_response")
         return result
 
+    def push(self, resource, values):
+        """Channex stores the valid rows and refuses the others; return the refused fields."""
+        result = self._request("POST", resource, {"values": values}, allow_warnings=True)
+        warnings = result.get("meta", {}).get("warnings") or []
+        refused = set()
+        for item in warnings if isinstance(warnings, list) else [warnings]:
+            reasons = item.get("warning") if isinstance(item, dict) else None
+            fields = set(reasons) if isinstance(reasons, dict) else set()
+            refused |= fields if fields and fields <= ARI_FIELDS else {"other"}
+        return refused
+
     def push_availability(self, values):
-        self._request("POST", "/availability", {"values": values})
+        return self.push("/availability", values)
 
     def push_restrictions(self, values):
-        self._request("POST", "/restrictions", {"values": values})
+        return self.push("/restrictions", values)
 
     def restrictions(self, property_id, start, end):
+        # stop_sell is reported as true whenever a night has no stock left;
+        # stop_sell_manual is the value that was sent.
         result = self._request(
             "GET",
             "/restrictions",
@@ -371,7 +418,7 @@ class ChannexClient:
                 "filter[property_id]": remote_id(property_id),
                 "filter[date][gte]": start,
                 "filter[date][lte]": end,
-                "filter[restrictions]": "rate,stop_sell",
+                "filter[restrictions]": "rate,stop_sell,stop_sell_manual",
             },
         )
         if not isinstance(result.get("data"), dict):

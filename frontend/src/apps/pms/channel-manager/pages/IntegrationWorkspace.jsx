@@ -78,7 +78,7 @@ export default function IntegrationWorkspace({
           <div>
             {embedded ? <h2>{tUi('nav.channels')}</h2> : <h1>{tUi('nav.channels')}</h1>}
             <p>
-              Kết nối, quản lý kênh bán và đồng bộ với PMS của{' '}
+              {labelUi('Kết nối, quản lý kênh bán và đồng bộ với PMS của')}{' '}
               {pms.tenant?.name || labelUi('khách sạn đang chọn')}.
             </p>
           </div>
@@ -88,7 +88,7 @@ export default function IntegrationWorkspace({
             <span className={`ota-status ota-status--${status.tone}`}>
               {status.label}
               {query.data.connection &&
-                ` · ${query.data.connection.environment === 'production' ? 'Vận hành' : 'Thử nghiệm'}`}
+                ` · ${query.data.connection.environment === 'production' ? labelUi('Vận hành') : labelUi('Thử nghiệm')}`}
             </span>
           )}
           <button
@@ -164,7 +164,7 @@ export default function IntegrationWorkspace({
                     <BedDouble size={20} aria-hidden="true" />
                     <div>
                       <strong>
-                        {state.mapped}/{state.total} loại phòng đã ghép
+                        {labelUi(`${state.mapped}/${state.total} loại phòng đã ghép`)}
                       </strong>
                       <p>
                         {state.total
@@ -176,12 +176,12 @@ export default function IntegrationWorkspace({
                   <article>
                     <RefreshCw size={20} aria-hidden="true" />
                     <div>
-                      <strong>{state.pending.length} yêu cầu đang xử lý</strong>
+                      <strong>{labelUi(`${state.pending.length} yêu cầu đang xử lý`)}</strong>
                       <p>
                         {state.bookingReviewCount
                           ? tUi('channels.review.count', { count: state.bookingReviewCount })
                           : state.failed.length
-                            ? `${state.failed.length} yêu cầu cần kiểm tra`
+                            ? labelUi(`${state.failed.length} yêu cầu cần kiểm tra`)
                             : state.latest?.status === 'succeeded'
                               ? labelUi('Lần đồng bộ gần nhất thành công')
                               : tUi('channels.refreshHint')}

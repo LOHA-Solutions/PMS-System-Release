@@ -247,7 +247,7 @@ export function ChannelWorkspace({
       {(error || query.error) && (
         <div ref={errorNotice} tabIndex={-1} className="ota-notice ota-notice--error" role="alert">
           <Info size={18} aria-hidden="true" />
-          <span>{error || query.error}</span>
+          <span>{labelUi(error || query.error)}</span>
           {query.error && (
             <button className="ota-button ota-button--small" onClick={query.refresh}>
               {tUi('common.retry')}
@@ -263,7 +263,7 @@ export function ChannelWorkspace({
           role="status"
         >
           <CheckCircle2 size={18} aria-hidden="true" />
-          <span>{message.text}</span>
+          <span>{labelUi(message.text)}</span>
           {message.queued && (
             <Link to={historyPath}>
               {labelUi('Xem lịch sử')} <ArrowRight size={14} aria-hidden="true" />
@@ -274,7 +274,7 @@ export function ChannelWorkspace({
       {!canWrite && (
         <div className="ota-notice ota-notice--info" role="status">
           <ShieldCheck size={18} aria-hidden="true" />
-          <span>{accessMessage}</span>
+          <span>{labelUi(accessMessage)}</span>
         </div>
       )}
       {query.loading && (
@@ -341,7 +341,9 @@ export function ChannelWorkspace({
                       {connection ? labelUi('Chỉnh sửa kết nối') : labelUi('Thiết lập Channex')}
                     </h3>
                     <p>
-                      Nhập mã khách sạn và khóa API. LOHA kiểm tra kết nối trước khi lưu cho{' '}
+                      {labelUi(
+                        'Nhập mã khách sạn và khóa API. LOHA kiểm tra kết nối trước khi lưu cho',
+                      )}{' '}
                       {pms.tenant?.name}.
                     </p>
                   </div>
@@ -523,7 +525,7 @@ export function ChannelWorkspace({
                         >
                           <KeyRound size={14} aria-hidden="true" />
                           <span>
-                            Khóa API:{' '}
+                            {labelUi('Khóa API:')}{' '}
                             {connection.credentialsConfigured
                               ? connection.credentialSource === 'encrypted'
                                 ? labelUi('Đã lưu mã hóa')
@@ -644,7 +646,9 @@ export function ChannelWorkspace({
                       {catalog.loading
                         ? labelUi('Đang tải phòng và gói giá từ Channex…')
                         : catalog.data
-                          ? `Danh mục của khách sạn Channex · ${connection.environment === 'production' ? 'Production' : 'Staging'}`
+                          ? labelUi(
+                              `Danh mục của khách sạn Channex · ${connection.environment === 'production' ? 'Production' : 'Staging'}`,
+                            )
                           : catalog.error
                             ? labelUi('Chưa tải được danh mục Channex.')
                             : labelUi('Lưu khóa API để lấy danh mục phòng và gói giá.')}
@@ -661,7 +665,9 @@ export function ChannelWorkspace({
                   {catalog.error && (
                     <div className="ota-notice ota-notice--error" role="alert">
                       <Info size={16} aria-hidden="true" />
-                      <span>{catalog.error} Bạn vẫn có thể đổi trạng thái ghép nối đã lưu.</span>
+                      <span>
+                        {catalog.error} {labelUi('Bạn vẫn có thể đổi trạng thái ghép nối đã lưu.')}
+                      </span>
                     </div>
                   )}
                   <div className="ota-form-grid">
@@ -724,7 +730,7 @@ export function ChannelWorkspace({
                             (room) => room.id === mapping.channexRoomTypeId,
                           ) && (
                             <option value={mapping.channexRoomTypeId} disabled>
-                              Phòng đã lưu · {mapping.channexRoomTypeId}
+                              {labelUi('Phòng đã lưu')} · {mapping.channexRoomTypeId}
                             </option>
                           )}
                         {catalogState.roomTypes.map((room) => (
@@ -776,7 +782,7 @@ export function ChannelWorkspace({
                             (rate) => rate.id === mapping.channexRatePlanId,
                           ) && (
                             <option value={mapping.channexRatePlanId} disabled>
-                              Gói giá đã lưu · {mapping.channexRatePlanId}
+                              {labelUi('Gói giá đã lưu')} · {mapping.channexRatePlanId}
                             </option>
                           )}
                         {catalogState.ratePlans.map((rate) => (
@@ -805,7 +811,7 @@ export function ChannelWorkspace({
                     !catalogState.ratePlans.some((rate) => rate.available)
                       ? labelUi('Chưa có gói giá phù hợp.') + ' '
                       : ''}
-                    Đồng bộ hiện hỗ trợ gói giá Manual, theo phòng, dùng{' '}
+                    {labelUi('Đồng bộ hiện hỗ trợ gói giá Manual, theo phòng, dùng')}{' '}
                     {pms.settings.currency || 'VND'}.
                   </p>
                   <fieldset
@@ -926,7 +932,9 @@ export function ChannelWorkspace({
                       <button
                         className="ota-button ota-button--ghost ota-button--small"
                         disabled={!!busy}
-                        aria-label={`Sửa ghép nối ${rooms.find((room) => room.id === row.roomTypeId)?.name || row.roomTypeId}`}
+                        aria-label={labelUi(
+                          `Sửa ghép nối ${rooms.find((room) => room.id === row.roomTypeId)?.name || row.roomTypeId}`,
+                        )}
                         onClick={() => editMapping(row)}
                       >
                         <SlidersHorizontal size={16} aria-hidden="true" />
@@ -1042,7 +1050,7 @@ export function ChannelWorkspace({
                   id="ota-push-hint"
                   className={`ota-action-hint ${pushReason ? 'is-blocked' : ''}`}
                 >
-                  {pushReason || labelUi('Tối đa 31 ngày mỗi lần, không gồm ngày kết thúc.')}
+                  {labelUi(pushReason || 'Tối đa 31 ngày mỗi lần, không gồm ngày kết thúc.')}
                 </p>
               </form>
               <div className="ota-sync-action">

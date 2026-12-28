@@ -57,7 +57,7 @@ def money_value(value, *, allow_zero=False, limit=MONEY_LIMIT):
         raise ApiError(422, "invalid_amount", "Số tiền không hợp lệ.")
     try:
         amount = Decimal(str(value))
-    except (InvalidOperation, ValueError, TypeError):
+    except InvalidOperation, ValueError, TypeError:
         raise ApiError(422, "invalid_amount", "Số tiền không hợp lệ.") from None
     if (
         not amount.is_finite()
@@ -73,7 +73,7 @@ def money_value(value, *, allow_zero=False, limit=MONEY_LIMIT):
 def stay_dates(start, end):
     try:
         start, end = date.fromisoformat(str(start)), date.fromisoformat(str(end))
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         raise ApiError(422, "invalid_dates", "Ngày nhận/trả phòng không hợp lệ.") from None
     if not 1 <= (end - start).days <= 366:
         raise ApiError(422, "invalid_dates", "Lưu trú phải từ 1 đến 366 đêm.")
@@ -834,16 +834,26 @@ class EditReservationView(CommonMethodView):
         )
         rooms = [room for room in locked_rooms if room.number in numbers]
         channel_booking = db.session.scalar(
-            select(ChannelBooking.id).where(
+            select(ChannelBooking).where(
                 ChannelBooking.tenant_id == tenant_id,
                 ChannelBooking.reservation_id == row.id,
             )
         )
-        if channel_booking and (
+        stay_differs = (
             start != old_start
             or end != old_end
             or sorted(room.room_type_id for room in rooms)
             != sorted(room.room_type_id for room in old_rooms)
+        )
+        if channel_booking and stay_differs:
+            from ..channels.importer import open_reviews
+
+            # An open review asks the hotel to make this very change before it can be settled.
+            following_ota = bool(open_reviews(tenant_id, channel_booking.booking_id))
+        else:
+            following_ota = False
+        if channel_booking and (
+            (stay_differs and not following_ota)
             or ("source" in data or "sourceId" in data)
             and (data.get("sourceId") or data.get("source")) not in (row.source_id, row.source_name)
         ):
@@ -865,7 +875,7 @@ class EditReservationView(CommonMethodView):
             quote = quote_stay(
                 tenant_id, numbers, start, end, currency=row.currency, voucher_policy=voucher_policy
             )
-            if channel_booking:
+            if channel_booking and not stay_differs:
                 # Keep retained rooms' own OTA rates when only some rooms are moved.
                 old_ids = {room.room_id for room in old_rooms}
                 assigned = {room.id: room for room in rooms if room.id in old_ids}
@@ -912,10 +922,13 @@ class EditReservationView(CommonMethodView):
                     Decimal(quote["exchangeRate"]),
                     Decimal(quote["baseAmount"]),
                 )
-                commission = (row.pricing_snapshot or {}).get("commission")
                 row.pricing_snapshot = {
                     **quote["pricingSnapshot"],
-                    **({"commission": commission} if commission else {}),
+                    **{
+                        key: value
+                        for key, value in (row.pricing_snapshot or {}).items()
+                        if key in {"commission", "channel"} and value
+                    },
                 }
                 add_stay(row, rooms, quote)
                 inventory(tenant_id, rooms, start, end, 1)
@@ -1026,7 +1039,7 @@ class ChangeStatusView(CommonMethodView):
                 room.active = False
         previous = row.status
         row.status = status
-        audit(
+        entry = audit(
             "reservation.status",
             "reservation",
             row.id,
@@ -1037,6 +1050,16 @@ class ChangeStatusView(CommonMethodView):
                 "checkOut": iso(row.check_out),
             },
         )
+        if status in {"CANCELLED", "NO_SHOW"}:
+            from ..channels.exceptions import warn_local_change
+
+            warn_local_change(
+                tenant_id,
+                row.id,
+                entry,
+                row.source_name,
+                f"local_{status.lower()}_requires_provider_confirmation",
+            )
         db.session.flush()
         return finish_write(tenant_id, key, fingerprint, reservation_json(row))
 
@@ -1115,7 +1138,7 @@ def begin_write(
         fingerprint = digest({**identity, "method": request.method})
         # Pending money intents from earlier deployments use the original digest.
         legacy_fingerprint = digest(identity) if legacy_money else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         raise ApiError(422, "invalid_amount", "Nội dung có giá trị số không hợp lệ.") from None
     # Keep the shared money namespace while older deployments may still retry.
     db.session.execute(

@@ -10,6 +10,7 @@ import { usePms } from '../../data/usePms'
 import { timestamp, bookingEvent } from '../../data/presentation'
 import { money as formatMoney } from '../../data/model'
 import { useDraftGuard } from '../../../../shared/drafts/DraftGuardProvider'
+import { OtaPrepaidNotice } from './OtaBookingInfo'
 const cell = { padding: 12, borderBottom: '1px solid #e5e7eb', textAlign: 'left', color: '#374151' }
 // Exact 4-decimal comparison for refund eligibility (no floating point).
 const scaledAmount = (value) => {
@@ -551,6 +552,7 @@ export default function BookingTabs({
             {labelUi('Đã thanh toán:')} <strong>{money(booking.paid)}</strong> {labelUi('· Số dư:')}{' '}
             <strong>{money(booking.balance)}</strong>
           </p>
+          <OtaPrepaidNotice booking={booking} />
           {collectFirst && paymentForm}
           {booking.status === 'IN_HOUSE' &&
             access('reservations.checkout', 'RESERVATION_VIEW').allowed &&

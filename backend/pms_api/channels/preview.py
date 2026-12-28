@@ -33,7 +33,7 @@ class AriPreviewView(CommonMethodView):
             if not valid_secret(credentials.get("apiKey")):
                 raise ProviderError("credentials_unavailable")
             client = service.ChannexClient(saved.environment, credentials["apiKey"])
-            availability, restrictions = service.ari_snapshot(tenant_id, saved, client, details)
+            snapshot = service.ari_snapshot(tenant_id, saved, client, details)
         except ProviderError as error:
             raise ApiError(
                 503
@@ -52,7 +52,7 @@ class AriPreviewView(CommonMethodView):
                 )
             )
         }
-        if any(row["rate_plan_id"] not in mappings for row in restrictions):
+        if any(row["rate_plan_id"] not in mappings for row in snapshot.restrictions):
             raise ApiError(
                 409, "channel_snapshot_changed", "Ghép nối vừa thay đổi. Tải lại giá xem trước."
             )
@@ -74,14 +74,15 @@ class AriPreviewView(CommonMethodView):
                 )
             ).all()
         )
-        stock = {(row["room_type_id"], row["date"]): row["availability"] for row in availability}
+        stock = {
+            (row["room_type_id"], row["date"]): row["availability"] for row in snapshot.availability
+        }
         currency = (g.tenant.settings or {}).get("currency", "VND")
-        inventory_held = bool(db.session.scalar(select(service.booking_inventory_hold(tenant_id))))
         return {
             "start": start,
             "end": end,
             "currency": currency,
-            "inventoryHeld": inventory_held,
+            "inventoryHeld": snapshot.held > 0 or service.bookings_pending(tenant_id),
             "warning": "Giá OTA dùng giá cơ bản hoặc giá theo ngày. Quy tắc cuối tuần, số đêm, voucher và khuyến mãi PMS không tự áp dụng lên OTA.",
             "rows": [
                 {
@@ -101,6 +102,6 @@ class AriPreviewView(CommonMethodView):
                     ],
                     "stopSell": row["stop_sell"],
                 }
-                for row in restrictions
+                for row in snapshot.restrictions
             ],
         }

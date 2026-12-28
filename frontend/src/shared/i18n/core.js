@@ -45,7 +45,8 @@ function templateMatcher(source, target) {
   }
   if (!names.length) return null
   parts.push(source.slice(offset).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  return { pattern: new RegExp(`^${parts.join('')}$`), names, target }
+  const fixedLength = source.replace(/\{\w+\}/g, '').length
+  return { pattern: new RegExp(`^${parts.join('')}$`), names, target, fixedLength }
 }
 
 const textCatalogs = Object.fromEntries(
@@ -64,7 +65,8 @@ const textCatalogs = Object.fromEntries(
       if (matcher) templates.push(matcher)
       else exact.set(source, target)
     }
-    templates.sort((left, right) => right.pattern.source.length - left.pattern.source.length)
+    // Most fixed text first, or a loose pattern such as "{0} {1}" would swallow "3 đêm".
+    templates.sort((left, right) => right.fixedLength - left.fixedLength)
     return [locale, { exact, templates }]
   }),
 )

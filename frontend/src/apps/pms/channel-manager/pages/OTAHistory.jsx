@@ -162,6 +162,10 @@ function HistoryContent({
   const busy = retryingId !== null
   const displayTime = (value) => (value ? formatDateTime(value, pms.settings.timezone) : '—')
   const displayDate = (value) => formatDate(value)
+  const localRoomType = (channexId) => {
+    const mapping = query.data?.mappings?.find((row) => row.channexRoomTypeId === channexId)
+    return query.data?.roomTypes?.find((row) => row.id === mapping?.roomTypeId)?.name
+  }
   useEffect(() => {
     active.current = true
     return () => {
@@ -301,7 +305,7 @@ function HistoryContent({
           <AlertCircle size={18} aria-hidden="true" />
           <div>
             <strong>{labelUi('Chưa thể thử lại yêu cầu')}</strong>
-            <p>{error}</p>
+            <p>{labelUi(error)}</p>
           </div>
         </div>
       )}
@@ -313,32 +317,35 @@ function HistoryContent({
           role="status"
         >
           <CheckCircle2 size={18} aria-hidden="true" />
-          <p>{message}</p>
+          <p>{labelUi(message)}</p>
         </div>
       )}
       {!writeAccess.allowed && (
         <div className="ota-notice ota-notice--info" role="status">
           <Info size={18} aria-hidden="true" />
-          <p>{accessMessage}</p>
+          <p>{labelUi(accessMessage)}</p>
         </div>
       )}
       <ChannelIncidents pms={pms} refreshKey={query.revision} />
-      {reviewId && !validReviewId && <p role="alert">Mã hồ sơ đối soát không hợp lệ.</p>}
+      {reviewId && !validReviewId && (
+        <p role="alert">{labelUi('Mã hồ sơ đối soát không hợp lệ.')}</p>
+      )}
       {validReviewId && focusedReview.loading && (
-        <p role="status">Đang tải hồ sơ đối soát đã chọn…</p>
+        <p role="status">{labelUi('Đang tải hồ sơ đối soát đã chọn…')}</p>
       )}
       {focusedReview.error && (
         <div role="alert">
           <p>{focusedReview.error}</p>
           <button type="button" onClick={focusedReview.refresh}>
-            Tải lại hồ sơ đối soát
+            {labelUi('Tải lại hồ sơ đối soát')}
           </button>
         </div>
       )}
       {validReviewId && !focusedReview.loading && !focusedReview.error && !resolvingReview && (
         <p role="status">
-          Hồ sơ đã chọn không còn cần xử lý hoặc hiện chưa thể đối soát. Kiểm tra danh sách và quyền
-          thao tác trước khi tiếp tục.
+          {labelUi(
+            'Hồ sơ đã chọn không còn cần xử lý hoặc hiện chưa thể đối soát. Kiểm tra danh sách và quyền thao tác trước khi tiếp tục.',
+          )}
         </p>
       )}
       {resolvingReview && (
@@ -346,12 +353,12 @@ function HistoryContent({
           key={resolvingReview.id}
           pms={pms}
           review={resolvingReview}
-          closeLabel={returnTo ? 'Quay lại đối soát' : undefined}
+          closeLabel={returnTo ? labelUi('Quay lại đối soát') : undefined}
           onClose={closeReview}
           onResolved={() => {
             if (returnTo) closeReview()
             else selectReview('')
-            setMessage('Đã lưu đối soát. Xác nhận sẽ gửi sau khi transaction hoàn tất.')
+            setMessage('Đã lưu đối soát. LOHA sẽ báo Channex đã nhận trong ít phút.')
             refreshQueries()
           }}
         />
@@ -436,13 +443,24 @@ function HistoryContent({
                           {details.bookingCode || row.bookingId || labelUi('Chưa có mã đặt phòng')}
                         </strong>
                         {details.source && (
-                          <small className="ota-cell-meta">Kênh: {details.source}</small>
+                          <small className="ota-cell-meta">
+                            {labelUi('Kênh:')} {details.source}
+                          </small>
+                        )}
+                        {details.guest?.name && (
+                          <small className="ota-cell-meta">
+                            {tUi('channels.review.guest', {
+                              guest: [details.guest.name, details.guest.phone]
+                                .filter(Boolean)
+                                .join(' · '),
+                            })}
+                          </small>
                         )}
                         <small className="ota-cell-meta">
                           {{
-                            new: 'Đặt phòng mới',
-                            modified: 'Thay đổi đặt phòng',
-                            cancelled: 'Hủy đặt phòng',
+                            new: tUi('notifications.events.NEW_BOOKING'),
+                            modified: tUi('notifications.events.BOOKING_MODIFIED'),
+                            cancelled: tUi('notifications.events.BOOKING_CANCELLED'),
                           }[row.providerStatus] || labelUi('Cập nhật đặt phòng')}{' '}
                           · {displayTime(row.revisionAt || row.createdAt)}
                         </small>
@@ -464,6 +482,13 @@ function HistoryContent({
                             <ul>
                               {details.rooms.map((room, index) => (
                                 <li key={index}>
+                                  {localRoomType(room.roomTypeId) && (
+                                    <span>
+                                      {tUi('channels.review.roomName', {
+                                        name: localRoomType(room.roomTypeId),
+                                      })}
+                                    </span>
+                                  )}
                                   <span>
                                     {tUi('channels.review.roomType', {
                                       id: room.roomTypeId || '—',
@@ -493,7 +518,7 @@ function HistoryContent({
                         <span className="ota-status ota-status--needs_review">
                           {labelUi('Cần xử lý')}
                         </span>
-                        <p>{channelErrorMessage(row.errorCode)}</p>
+                        <p>{labelUi(channelErrorMessage(row.errorCode))}</p>
                         {pending && (
                           <small className="ota-cell-meta">
                             {labelUi('Đã xếp hàng kiểm tra lại theo yêu cầu.')}{' '}
@@ -539,7 +564,7 @@ function HistoryContent({
                               disabled={busy || pending}
                               onClick={() => selectReview(row.id)}
                             >
-                              Đối soát với booking PMS
+                              {labelUi('Đối soát với booking PMS')}
                             </button>
                           )}
                       </td>
@@ -764,7 +789,7 @@ function HistoryContent({
                           <span className="ota-job-icon">
                             <Icon size={18} aria-hidden="true" />
                           </span>
-                          <strong>{channelJobLabel(row)}</strong>
+                          <strong>{labelUi(channelJobLabel(row))}</strong>
                         </div>
                         {row.revisionId && <SupportIds ids={[['Mã cập nhật', row.revisionId]]} />}
                       </td>
@@ -792,16 +817,16 @@ function HistoryContent({
                           className={`ota-status ota-status--${Object.hasOwn(statuses, row.status) ? row.status : 'queued'}`}
                         >
                           <span className="ota-status-dot" aria-hidden="true" />
-                          {statuses[row.status] || labelUi('Chưa rõ trạng thái')}
+                          {labelUi(statuses[row.status] || 'Chưa rõ trạng thái')}
                         </span>
                       </td>
-                      <td>{row.attempts} lần</td>
+                      <td>{labelUi(`${row.attempts} lần`)}</td>
                       <td
                         className={`ota-result${row.status === 'failed' ? ' ota-result--error' : ''}`}
                       >
                         {row.errorCode ? (
                           <>
-                            {channelErrorMessage(row.errorCode)}
+                            {labelUi(channelErrorMessage(row.errorCode))}
                             {row.status === 'queued' && (
                               <small className="ota-cell-meta">
                                 {labelUi('Đã xếp hàng thử lại')}
@@ -816,7 +841,7 @@ function HistoryContent({
                             )}
                           </>
                         ) : row.status === 'succeeded' ? (
-                          channelJobSuccessMessage(row)
+                          labelUi(channelJobSuccessMessage(row))
                         ) : row.status === 'processing' ? (
                           labelUi('Đang trao đổi dữ liệu với Channex')
                         ) : (
@@ -824,7 +849,7 @@ function HistoryContent({
                         )}
                         {row.completedAt && (
                           <small className="ota-cell-meta">
-                            {labelUi('Kết thúc')} {displayTime(row.completedAt)}
+                            {tUi('channels.job.finishedAt', { time: displayTime(row.completedAt) })}
                           </small>
                         )}
                       </td>
@@ -881,10 +906,11 @@ function HistoryContent({
         {historyPagination && (
           <footer className="ota-history-footer ota-review-pagination">
             <span role="status">
-              Trang {historyPagination.page} / {Math.max(1, historyPagination.totalPages)} ·{' '}
-              {historyPagination.totalItems} yêu cầu
+              {labelUi(
+                `Trang ${historyPagination.page} / ${Math.max(1, historyPagination.totalPages)} · ${historyPagination.totalItems} yêu cầu`,
+              )}
             </span>
-            <nav aria-label="Phân trang lịch sử đồng bộ">
+            <nav aria-label={labelUi('Phân trang lịch sử đồng bộ')}>
               <button
                 type="button"
                 className="ota-button ota-button--secondary ota-button--small"
@@ -894,7 +920,7 @@ function HistoryContent({
                   changeHistory({ type: 'previous' })
                 }}
               >
-                Trang trước
+                {labelUi('Trang trước')}
               </button>
               <button
                 type="button"
@@ -915,7 +941,7 @@ function HistoryContent({
                   })
                 }}
               >
-                Trang sau
+                {labelUi('Trang sau')}
               </button>
             </nav>
           </footer>
@@ -924,8 +950,10 @@ function HistoryContent({
           <footer className="ota-history-footer">
             <Info size={15} aria-hidden="true" />
             <p>
-              Yêu cầu mới xuất hiện khi tải lại lịch sử. Các yêu cầu đang chờ sẽ được xử lý lần
-              lượt. {tUi('channels.refreshHint')}
+              {labelUi(
+                'Yêu cầu mới xuất hiện khi tải lại lịch sử. Các yêu cầu đang chờ sẽ được xử lý lần lượt.',
+              )}{' '}
+              {tUi('channels.refreshHint')}
             </p>
           </footer>
         )}
@@ -938,7 +966,7 @@ function HistoryContent({
 // explicit; when the clipboard is unavailable the codes stay selectable here.
 function SupportIds({ ids }) {
   const [copyState, setCopyState] = useState('')
-  const text = ids.map(([label, value]) => `${label}: ${value || '—'}`).join('\n')
+  const text = ids.map(([label, value]) => `${labelUi(label)}: ${value || '—'}`).join('\n')
   async function copy() {
     setCopyState('')
     try {
@@ -994,19 +1022,19 @@ function JobHistoryDetails({ query, displayTime, onClose }) {
     >
       <div className="ota-section-header">
         <h3 id="ota-job-details-title" tabIndex={-1} ref={heading}>
-          Chi tiết yêu cầu đồng bộ
+          {labelUi('Chi tiết yêu cầu đồng bộ')}
         </h3>
         <button
           type="button"
           className="ota-button ota-button--secondary ota-button--small"
           onClick={onClose}
         >
-          Đóng chi tiết
+          {labelUi('Đóng chi tiết')}
         </button>
       </div>
       {query.loading ? (
         <p className="ota-state" role="status">
-          Đang tải chi tiết yêu cầu…
+          {labelUi('Đang tải chi tiết yêu cầu…')}
         </p>
       ) : query.error ? (
         <div className="ota-state" role="alert">
@@ -1023,44 +1051,44 @@ function JobHistoryDetails({ query, displayTime, onClose }) {
         row && (
           <dl className="ota-job-details-fields">
             <div>
-              <dt>Mã yêu cầu</dt>
+              <dt>{labelUi('Mã yêu cầu')}</dt>
               <dd>{row.id}</dd>
             </div>
             <div>
-              <dt>Loại yêu cầu</dt>
-              <dd>{channelJobLabel(row)}</dd>
+              <dt>{labelUi('Loại yêu cầu')}</dt>
+              <dd>{labelUi(channelJobLabel(row))}</dd>
             </div>
             <div>
               <dt>{tUi('common.status')}</dt>
               <dd>{labelUi(statuses[row.status] || 'Chưa rõ trạng thái')}</dd>
             </div>
             <div>
-              <dt>Mã cập nhật</dt>
+              <dt>{labelUi('Mã cập nhật')}</dt>
               <dd>{row.revisionId || '—'}</dd>
             </div>
             <div>
-              <dt>Ngày tạo</dt>
+              <dt>{labelUi('Ngày tạo')}</dt>
               <dd>{displayTime(row.createdAt)}</dd>
             </div>
             <div>
-              <dt>Có thể xử lý từ</dt>
+              <dt>{labelUi('Có thể xử lý từ')}</dt>
               <dd>{displayTime(row.availableAt)}</dd>
             </div>
             <div>
-              <dt>Hoàn tất</dt>
+              <dt>{labelUi('Hoàn tất')}</dt>
               <dd>{displayTime(row.completedAt)}</dd>
             </div>
             <div>
-              <dt>Số lần xử lý</dt>
+              <dt>{labelUi('Số lần xử lý')}</dt>
               <dd>{row.attempts}</dd>
             </div>
             <div>
-              <dt>Kết quả</dt>
+              <dt>{labelUi('Kết quả')}</dt>
               <dd>
                 {row.errorCode
-                  ? channelErrorMessage(row.errorCode)
+                  ? labelUi(channelErrorMessage(row.errorCode))
                   : row.status === 'succeeded'
-                    ? channelJobSuccessMessage(row)
+                    ? labelUi(channelJobSuccessMessage(row))
                     : row.status === 'processing'
                       ? labelUi('Đang trao đổi dữ liệu với Channex')
                       : labelUi('Chờ đến lượt xử lý')}

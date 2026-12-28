@@ -28,6 +28,13 @@ from .models import (
 from .onboarding import invalidate_inventory, onboarding_json, require_reconciled
 
 PREFIX = "/api/tenants/<tenant_id>/channels"
+BOOKING_EVENTS = {
+    "booking",
+    "booking_new",
+    "booking_modification",
+    "booking_cancellation",
+    "non_acked_booking",
+}
 
 
 def expected_refs(tenant_id):
@@ -216,19 +223,30 @@ class BookingReviewsView(CommonMethodView):
                 .order_by(ChannelJob.created_at.desc(), ChannelJob.id.desc())
             ):
                 jobs.setdefault(job.payload["revisionId"], job)
+        linked = dict(
+            db.session.execute(
+                select(ChannelBooking.booking_id, ChannelBooking.reservation_id).where(
+                    ChannelBooking.tenant_id == tenant_id,
+                    ChannelBooking.booking_id.in_([row.booking_id for row in reviews]),
+                )
+            ).all()
+        )
+        # Guest contacts are for the hotel only, not for system support.
+        private = {"guest"} if (request.endpoint or "").startswith("channels.support_") else set()
         return {
             "items": [
                 {
                     "id": row.id,
                     "revisionId": row.revision_id,
                     "bookingId": row.booking_id,
+                    "reservationId": linked.get(row.booking_id),
                     "jobId": jobs[row.revision_id].id if row.revision_id in jobs else None,
                     "jobStatus": jobs[row.revision_id].status if row.revision_id in jobs else None,
                     "errorCode": row.error_code,
                     "providerStatus": row.provider_status,
                     "revisionAt": row.revision_at.isoformat(),
                     "createdAt": row.created_at.isoformat(),
-                    "details": row.details,
+                    "details": {k: v for k, v in row.details.items() if k not in private},
                 }
                 for row in reviews
             ],
@@ -266,7 +284,7 @@ class CatalogView(CommonMethodView):
                     422, error.code, "Danh mục Channex vượt giới hạn 100 loại phòng hoặc gói giá."
                 ) from None
             raise ApiError(
-                503 if error.retryable else 502,
+                503 if error.retryable else 422,
                 error.code,
                 "Chưa thể tải danh mục Channex hợp lệ cho khách sạn này. Vui lòng thử lại hoặc kiểm tra kết nối.",
             ) from None
@@ -588,7 +606,8 @@ class CreateJobView(CommonMethodView):
         if kind == "push_ari":
             require_reconciled(configuration)
             days = window(data.get("start"), data.get("end"))
-            details = {"start": days[0].isoformat(), "end": data["end"]}
+            # Someone asked for a correction: resend every night, not only the differences.
+            details = {"start": days[0].isoformat(), "end": data["end"], "full": True}
         elif set(data) != {"kind"}:
             raise ApiError(422, "invalid_channel_job", "Đồng bộ đặt phòng không nhận khoảng ngày.")
         else:
@@ -709,19 +728,14 @@ class WebhookView(CommonMethodView):
         from .exceptions import INCIDENT_EVENTS, receive_incident
         from .service import authorize_actor
 
+        if data["event"] not in BOOKING_EVENTS | INCIDENT_EVENTS:
+            # Channex echoes every price or stock update; never queue those behind the hotel lock.
+            return {"accepted": True, "ignored": True}, 202
         g.tenant = lock_tenant(tenant_id)
         authorize_actor(tenant_id, row.actor_id, operation="pull_bookings")
         if data["event"] in INCIDENT_EVENTS:
             incident = receive_incident(tenant_id, data)
             return {"accepted": True, "incidentId": incident.id}, 202
-        if data["event"] not in {
-            "booking",
-            "booking_new",
-            "booking_modification",
-            "booking_cancellation",
-            "non_acked_booking",
-        }:
-            return {"accepted": True, "ignored": True}, 202
         body = data.get("payload") or {}
         if (
             not isinstance(body, dict)

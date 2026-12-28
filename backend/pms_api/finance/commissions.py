@@ -398,7 +398,7 @@ class ReviewCommissionView(CommonMethodView):
                 if not amount.is_finite() or isinstance(line["roomAmount"], bool):
                     raise ValueError
                 amount = money_value(abs(amount), allow_zero=True) * (-1 if amount < 0 else 1)
-            except (InvalidOperation, TypeError, ValueError):
+            except InvalidOperation, TypeError, ValueError:
                 raise ApiError(
                     422, "invalid_allocations", "Số tiền phân bổ không hợp lệ."
                 ) from None

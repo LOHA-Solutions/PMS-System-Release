@@ -14,8 +14,10 @@ def cipher():
     try:
         if not isinstance(key, str) or not key:
             raise ValueError
-        return Fernet(key.encode("ascii"))
-    except (ValueError, TypeError, UnicodeError):
+        # Copying a key into a settings form often drops its trailing "=".
+        key = key.strip().rstrip("=")
+        return Fernet((key + "=" * (-len(key) % 4)).encode("ascii"))
+    except ValueError, TypeError, UnicodeError:
         raise ProviderError("credential_storage_unavailable") from None
 
 
@@ -75,5 +77,5 @@ def load_credentials(connection):
         ):
             raise ValueError
         return {"apiKey": value["apiKey"], "webhookSecret": value["webhookSecret"]}
-    except (InvalidToken, ValueError, TypeError, UnicodeError):
+    except InvalidToken, ValueError, TypeError, UnicodeError:
         raise ProviderError("credentials_unavailable") from None

@@ -152,7 +152,7 @@ def night_audit_preview(tenant_id, value):
     timezone = g.tenant.settings.get("timezone", "Asia/Ho_Chi_Minh")
     try:
         day = date.fromisoformat(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         raise ApiError(422, "invalid_dates", "Chọn ngày chốt hợp lệ.") from None
     today = utcnow().astimezone(ZoneInfo(timezone)).date()
     if day >= today:

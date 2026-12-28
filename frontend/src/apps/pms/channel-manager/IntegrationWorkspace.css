@@ -177,6 +177,9 @@
   font-size: 12px;
   color: var(--text-secondary);
 }
+.ota-source-picker form {
+  margin-top: 12px;
+}
 .ota-source-picker .ota-form-actions {
   padding-top: 12px;
   margin-top: 12px;

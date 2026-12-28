@@ -72,7 +72,7 @@ def smtp_settings():
         if str(port) != str(raw_port) or not 1 <= port <= 65535:
             raise ValueError
         sender = validate_email(values["FROM"])
-    except (ValueError, TypeError, ApiError):
+    except ValueError, TypeError, ApiError:
         raise ApiError(
             503,
             "contact_unavailable",
@@ -124,7 +124,7 @@ def send_contact_mail(values, settings):
         # Provider errors can contain addresses, message bodies or credentials.
         current_app.logger.warning("contact_mail_failure error_type=%s", type(error).__name__)
         raise ApiError(
-            502,
+            503,
             "contact_send_failed",
             "Chưa xác nhận được việc gửi lời nhắn. Vui lòng liên hệ info@lohapms.com.",
         ) from None
@@ -132,7 +132,7 @@ def send_contact_mail(values, settings):
         if client is not None:
             try:
                 client.quit()
-            except (smtplib.SMTPException, OSError):
+            except smtplib.SMTPException, OSError:
                 try:
                     client.close()
                 except OSError:

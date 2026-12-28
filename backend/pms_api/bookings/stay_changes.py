@@ -10,7 +10,7 @@ from sqlalchemy import delete, select
 from common import CommonMethodView
 
 from ..catalog.routes import quote_stay
-from ..channels.models import ChannelBooking, ChannelConnection
+from ..channels.models import ChannelBooking
 from ..core_models import utcnow
 from ..extensions import db
 from ..housekeeping.routes import cancel_reservation_tasks, checkout_task, invalidate_room_tasks
@@ -62,7 +62,7 @@ def change_preview(row, data):
     ensure_open_day(row.tenant_id, min(today, row.check_out))
     try:
         effective = date.fromisoformat(data.get("effectiveDate", ""))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         raise ApiError(422, "invalid_dates", "Chọn ngày thay đổi hợp lệ.") from None
     _, end = stay_dates(row.check_in, data.get("checkOut"))
     if effective != today or end < today or effective < row.check_in:
@@ -322,24 +322,14 @@ class ConfirmStayChangeView(CommonMethodView):
             {"stayChanged": True, "reason": reason, **preview},
         )
         if preview["otaLinked"]:
-            from ..channels.exceptions import receive_incident
+            from ..channels.exceptions import warn_local_change
 
-            receive_incident(
+            warn_local_change(
                 tenant_id,
-                {
-                    "property_id": db.session.scalar(
-                        select(ChannelConnection.property_id).where(
-                            ChannelConnection.tenant_id == tenant_id
-                        )
-                    ),
-                    "event": "sync_warning",
-                    "timestamp": utcnow().isoformat(),
-                    "payload": {
-                        "channel_name": "Thay đổi lưu trú PMS",
-                        "error_type": "local_stay_change_requires_provider_confirmation",
-                        "channel_event_id": entry.id,
-                    },
-                },
+                row.id,
+                entry,
+                row.source_name,
+                "local_stay_change_requires_provider_confirmation",
             )
         db.session.flush()
         return finish_write(

@@ -125,8 +125,21 @@ python manage.py db-check
 Không chạy migration lúc build image hoặc mỗi lần Gunicorn khởi động. Sau
 migration, `/api/ready` phải trả `200`; `/api/health` chỉ xác nhận tiến trình còn
 chạy. Chỉ lần đầu, dùng `python manage.py init-admin` để tạo quản trị qua prompt.
-Worker OTA và buồng phòng là các tiến trình riêng, xem
-[hướng dẫn vận hành và phục hồi](docs/runbooks/operations-and-restore.md).
+
+Worker OTA và buồng phòng chạy riêng với API, dùng cùng image, database và biến môi
+trường. Thiếu worker OTA thì LOHA không gửi giá/phòng trống và không nhận đặt phòng
+từ kênh bán. Chọn một trong hai cách:
+
+- Một service riêng chạy liên tục: `python manage.py process-channel-jobs --watch`.
+- Coolify Scheduled Task của service backend, tần suất `* * * * *`, timeout `300`:
+
+  ```sh
+  for i in 1 2 3 4; do python manage.py process-channel-jobs --limit 100 || exit 1; sleep 9; done
+  ```
+
+Worker buồng phòng chạy tương tự bằng
+`python manage.py process-housekeeping-plans --watch --actor-email <email quản trị>`.
+Sau khi bật, trang tổng quan của quản trị hệ thống phải hiện worker **Đang phản hồi**.
 
 ## Kiểm tra trước release
 
