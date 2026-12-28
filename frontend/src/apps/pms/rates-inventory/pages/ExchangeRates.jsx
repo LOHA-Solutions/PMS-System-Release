@@ -1,6 +1,7 @@
 import { decimalInput } from '../../../../shared/lib/number.js'
 import { tr as labelUi, t as tUi, useI18n } from '../../../../shared/i18n/useI18n.js'
 import { useState } from 'react'
+import FormDialog from '../../components/FormDialog.jsx'
 import { usePms } from '../../data/usePms'
 import { HOTEL_CURRENCY_CODES } from '../../../../shared/lib/currencies.js'
 import { timestamp } from '../../data/presentation'
@@ -19,6 +20,7 @@ function ExchangeEditor() {
   const query = useInventoryQuery('/pricing')
   const rows = query.data?.exchangeRates || []
   const [currency, setCurrency] = useState(settings.currency === 'VND' ? 'USD' : 'VND')
+  const [editing, setEditing] = useState(false)
   const [rate, setRate] = useState(null),
     [error, setError] = useState(''),
     [message, setMessage] = useState(''),
@@ -43,6 +45,7 @@ function ExchangeEditor() {
         }),
       })
       setRate(null)
+      setEditing(false)
       query.refresh()
       setMessage('Đã lưu tỷ giá cho giao dịch mới. Giao dịch cũ giữ tỷ giá đã chốt.')
     } catch (err) {
@@ -146,50 +149,73 @@ function ExchangeEditor() {
             <p>{labelUi('Tỷ giá mới chỉ áp dụng cho giao dịch phát sinh sau khi lưu.')}</p>
           </div>
         </div>
-        <form onSubmit={save}>
-          <fieldset
-            className="rates-form-section"
-            disabled={!writable || busy || query.loading || Boolean(query.error)}
+        {writable && (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => {
+              setError('')
+              setEditing(true)
+            }}
           >
-            <div className="rates-form-grid">
-              <label>
-                {labelUi('Tiền tệ cần quy đổi')}
-                <select
-                  value={currency}
-                  onChange={(event) => {
-                    setCurrency(event.target.value)
-                    setRate(null)
-                  }}
-                >
-                  {HOTEL_CURRENCY_CODES.filter((code) => code !== settings.currency).map((code) => (
-                    <option key={code}>{code}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                1 {currency} bằng bao nhiêu {settings.currency}?
-                <input
-                  type="number"
-                  min="0.00000001"
-                  max="99999999999.99999999"
-                  step="0.00000001"
-                  required
-                  placeholder={`Nhập giá trị theo ${settings.currency}`}
-                  value={currentRate}
-                  onChange={(event) => setRate(event.target.value)}
-                />
-              </label>
-            </div>
-            <div className="rates-form-actions">
-              <span className="rates-muted">
-                {labelUi('Giá trị phải lớn hơn 0. Tỷ giá của tiền tệ cơ sở luôn bằng 1.')}
-              </span>
-              <button type="submit" className="primary">
-                {busy ? tUi('common.saving') : labelUi('Lưu tỷ giá')}
-              </button>
-            </div>
-          </fieldset>
-        </form>
+            Cập nhật tỷ giá
+          </button>
+        )}
+        {editing && (
+          <FormDialog
+            title="Cập nhật tỷ giá"
+            busy={busy}
+            error={error}
+            onClose={() => setEditing(false)}
+          >
+            <form onSubmit={save}>
+              <fieldset
+                className="rates-form-section"
+                disabled={!writable || busy || query.loading || Boolean(query.error)}
+              >
+                <div className="rates-form-grid">
+                  <label>
+                    {labelUi('Tiền tệ cần quy đổi')}
+                    <select
+                      value={currency}
+                      onChange={(event) => {
+                        setCurrency(event.target.value)
+                        setRate(null)
+                      }}
+                    >
+                      {HOTEL_CURRENCY_CODES.filter((code) => code !== settings.currency).map(
+                        (code) => (
+                          <option key={code}>{code}</option>
+                        ),
+                      )}
+                    </select>
+                  </label>
+                  <label>
+                    1 {currency} bằng bao nhiêu {settings.currency}?
+                    <input
+                      type="number"
+                      min="0.00000001"
+                      max="99999999999.99999999"
+                      step="0.00000001"
+                      required
+                      placeholder={`Nhập giá trị theo ${settings.currency}`}
+                      value={currentRate}
+                      onChange={(event) => setRate(event.target.value)}
+                    />
+                  </label>
+                </div>
+                <div className="rates-form-actions">
+                  <span className="rates-muted">
+                    {labelUi('Giá trị phải lớn hơn 0. Tỷ giá của tiền tệ cơ sở luôn bằng 1.')}
+                  </span>
+                  <button type="submit" className="primary">
+                    {busy ? tUi('common.saving') : labelUi('Lưu tỷ giá')}
+                  </button>
+                </div>
+              </fieldset>
+            </form>
+          </FormDialog>
+        )}
       </section>
     </div>
   )

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from common import CommonMethodView, RequestData
 
 from ..admin.channex_remote import query_values
-from ..catalog.models import DailyRate, RoomType
+from ..catalog.models import DailyPlanRate, DailyRate, RoomType
 from ..extensions import db
 from ..security import ApiError
 from . import service
@@ -45,37 +45,47 @@ class AriPreviewView(CommonMethodView):
                 error.code,
                 "Chưa thể xem trước giá OTA. Kiểm tra kết nối, ghép nối và giá đang mở bán.",
             ) from None
-        mappings = {
-            row.remote_rate_plan_id: row
-            for row in db.session.scalars(
-                select(ChannelMapping).where(
-                    ChannelMapping.tenant_id == tenant_id,
-                    ChannelMapping.active.is_(True),
-                )
+        mappings = db.session.scalars(
+            select(ChannelMapping).where(
+                ChannelMapping.tenant_id == tenant_id,
+                ChannelMapping.active.is_(True),
             )
+        ).all()
+        types = {row.remote_room_type_id: row.room_type_id for row in mappings}
+        # A Channex rate plan sells at the prices of the PMS plan linked to it, or else at
+        # those of the room type.
+        plans = {
+            plan.remote_rate_plan_id: plan.id
+            for plan in service.linked_plans(saved, types.values())
         }
-        if any(row["rate_plan_id"] not in mappings for row in snapshot.restrictions):
+        linked = {(row.remote_rate_plan_id, row.remote_room_type_id) for row in mappings}
+        if any(
+            room not in types or (rate not in plans and (rate, room) not in linked)
+            for rate, room in snapshot.rooms.items()
+        ):
             raise ApiError(
                 409, "channel_snapshot_changed", "Ghép nối vừa thay đổi. Tải lại giá xem trước."
             )
-        type_ids = [row.room_type_id for row in mappings.values()]
         room_names = dict(
             db.session.execute(
                 select(RoomType.id, RoomType.name).where(
                     RoomType.tenant_id == tenant_id,
-                    RoomType.id.in_(type_ids),
+                    RoomType.id.in_(types.values()),
                 )
             ).all()
         )
-        daily = set(
-            db.session.execute(
-                select(DailyRate.room_type_id, DailyRate.date).where(
-                    DailyRate.tenant_id == tenant_id,
-                    DailyRate.room_type_id.in_(type_ids),
-                    DailyRate.date.in_(days),
+        daily = {
+            tuple(row)
+            for model, owner, owners in (
+                (DailyRate, DailyRate.room_type_id, types.values()),
+                (DailyPlanRate, DailyPlanRate.rate_plan_id, plans.values()),
+            )
+            for row in db.session.execute(
+                select(owner, model.date).where(
+                    model.tenant_id == tenant_id, owner.in_(owners), model.date.in_(days)
                 )
-            ).all()
-        )
+            )
+        }
         stock = {
             (row["room_type_id"], row["date"]): row["availability"] for row in snapshot.availability
         }
@@ -89,21 +99,28 @@ class AriPreviewView(CommonMethodView):
             "rows": [
                 {
                     "date": row["date"],
-                    "roomTypeId": mappings[row["rate_plan_id"]].room_type_id,
-                    "roomTypeName": room_names[mappings[row["rate_plan_id"]].room_type_id],
+                    "roomTypeId": types[remote_type],
+                    "roomTypeName": room_names[types[remote_type]],
                     "priceSource": "daily"
-                    if (mappings[row["rate_plan_id"]].room_type_id, date.fromisoformat(row["date"]))
+                    if (
+                        plans.get(row["rate_plan_id"], types[remote_type]),
+                        date.fromisoformat(row["date"]),
+                    )
                     in daily
                     else "base",
                     "rate": row.get("rate"),
                     "currency": currency,
-                    "channexRoomTypeId": mappings[row["rate_plan_id"]].remote_room_type_id,
+                    "channexRoomTypeId": remote_type,
                     "channexRatePlanId": row["rate_plan_id"],
-                    "availability": stock[
-                        mappings[row["rate_plan_id"]].remote_room_type_id, row["date"]
-                    ],
+                    "availability": stock[remote_type, row["date"]],
                     "stopSell": row["stop_sell"],
+                    "minStayArrival": row["min_stay_arrival"],
+                    "minStayThrough": row["min_stay_through"],
+                    "maxStay": row["max_stay"],
+                    "closedToArrival": row["closed_to_arrival"],
+                    "closedToDeparture": row["closed_to_departure"],
                 }
                 for row in snapshot.restrictions
+                for remote_type in [snapshot.rooms[row["rate_plan_id"]]]
             ],
         }

@@ -258,6 +258,7 @@ export function CatalogView({ account, property, canWrite = false }) {
           account={account}
           property={query.data?.property || property}
           rooms={rooms}
+          pmsRooms={query.data?.pmsRoomTypes || []}
           onClose={() => setEditor(null)}
           onSaved={(text) => {
             setEditor(null)

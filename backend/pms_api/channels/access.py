@@ -1,13 +1,28 @@
 """Separate Manager OTA support from membership-based PMS access."""
 
+import hmac
 from functools import wraps
 
 from flask import g, request
 
 from ..core_models import Tenant
 from ..extensions import db
-from ..security import ApiError, require_system, require_tenant, set_context
+from ..security import ApiError, check_origin, require_system, require_tenant, set_context
 from ..subscriptions import enforce_entitlements, lock_tenant
+
+
+def require_channel_csrf():
+    if request.method in {"GET", "HEAD", "OPTIONS"}:
+        return
+    check_origin()
+    session = getattr(g, "auth_session", None)
+    supplied = request.headers.get("X-CSRF-Token", "")
+    if (
+        not session
+        or not supplied.isascii()
+        or not hmac.compare_digest(supplied, session.csrf_token)
+    ):
+        raise ApiError(403, "csrf_failed", "Phiên thao tác không hợp lệ. Vui lòng tải lại trang.")
 
 
 @require_system()
@@ -28,13 +43,18 @@ def authorize_channel_support(tenant_id, action):
 
 def require_channel_access(action):
     def decorator(view):
-        tenant_view = require_tenant(action)(view)
+        @wraps(view)
+        def checked(*args, **kwargs):
+            require_channel_csrf()
+            return view(*args, **kwargs)
+
+        tenant_view = require_tenant(action)(checked)
 
         @wraps(view)
         def wrapped(tenant_id, *args, **kwargs):
             if (request.endpoint or "").startswith("channels.support_"):
                 authorize_channel_support(tenant_id, action)
-                return view(tenant_id, *args, **kwargs)
+                return checked(tenant_id, *args, **kwargs)
             return tenant_view(tenant_id, *args, **kwargs)
 
         return wrapped

@@ -2,8 +2,8 @@
   position: relative;
   display: flex;
   align-items: center;
-  width: 100%;
-  min-width: 0;
+  width: 35%;
+  min-width: min(100%, 144px);
 }
 .date-input-control > input[type='text'] {
   width: 100%;

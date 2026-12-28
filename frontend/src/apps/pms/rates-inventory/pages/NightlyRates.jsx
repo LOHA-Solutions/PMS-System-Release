@@ -1,3 +1,4 @@
+import CrudPopup from '../../components/CrudPopup.jsx'
 import { decimalInput } from '../../../../shared/lib/number.js'
 import DateInput from '../../../../shared/components/DateInput.jsx'
 import { formatDate } from '../../../../shared/lib/date.js'
@@ -199,79 +200,93 @@ function NightlyEditor() {
             {labelUi('Bạn có quyền xem. Cần quyền quản lý để thay đổi giá hoặc khóa phòng.')}
           </p>
         )}
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            previewRate()
+        <CrudPopup
+          title="Thiết lập giá trực tiếp theo ngày"
+          busy={busy}
+          error={error}
+          onOpen={() => {
+            setError('')
+            setNotice('')
+            setPreview(null)
           }}
+          closeWhen={Boolean(shownPreview)}
         >
-          <fieldset className="rates-form-section" disabled={busy}>
-            {typeError && (
-              <p className="domain-error" role="alert" id="nightly-type-error">
-                {typeError}
-              </p>
-            )}
-            <div className="rates-form-grid">
-              <label>
-                {tUi('common.roomType')}
-                <select
-                  aria-label={labelUi('Loại phòng áp dụng giá')}
-                  required
-                  disabled={busy || !activeTypes.length}
-                  aria-invalid={Boolean(typeError)}
-                  aria-describedby={typeError ? 'nightly-type-error' : undefined}
-                  value={typePlaceholder ?? selectedType}
-                  onChange={(event) => view.update({ typeId: event.target.value })}
-                >
-                  {typePlaceholder !== null && (
-                    <option value={typePlaceholder} disabled>
-                      {typeDuplicate
-                        ? 'Chọn lại loại phòng'
-                        : 'Loại phòng không hợp lệ: ' + view.typeId}
-                    </option>
-                  )}
-                  {!activeTypes.length && <option value="">{labelUi('Chưa có loại phòng')}</option>}
-                  {activeTypes.map((type) => (
-                    <option key={type.id} value={type.id}>
-                      {type.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Giá / đêm ({settings.currency})
-                <input
-                  aria-label={labelUi('Giá từng đêm')}
-                  required
-                  disabled={rateLocked}
-                  type="text"
-                  inputMode="decimal"
-                  pattern="[0-9]{1,15}([.][0-9]{1,4})?"
-                  maxLength={20}
-                  placeholder={labelUi('Nhập giá áp dụng')}
-                  value={rate.price}
-                  onChange={(event) => setRate((old) => ({ ...old, price: event.target.value }))}
-                />
-              </label>
-            </div>
-            <div className="rates-form-actions">
-              <label className="rates-checkbox">
-                <input
-                  type="checkbox"
-                  disabled={rateLocked}
-                  checked={rate.stopSell}
-                  onChange={(event) =>
-                    setRate((old) => ({ ...old, stopSell: event.target.checked }))
-                  }
-                />
-                {labelUi('Dừng bán loại phòng trong khoảng ngày này')}
-              </label>
-              <button type="submit" className="primary" disabled={rateLocked}>
-                {busy ? tUi('common.saving') : labelUi('Áp dụng giá theo ngày')}
-              </button>
-            </div>
-          </fieldset>
-        </form>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              previewRate()
+            }}
+          >
+            <fieldset className="rates-form-section" disabled={busy}>
+              {typeError && (
+                <p className="domain-error" role="alert" id="nightly-type-error">
+                  {typeError}
+                </p>
+              )}
+              <div className="rates-form-grid">
+                <label>
+                  {tUi('common.roomType')}
+                  <select
+                    aria-label={labelUi('Loại phòng áp dụng giá')}
+                    required
+                    disabled={busy || !activeTypes.length}
+                    aria-invalid={Boolean(typeError)}
+                    aria-describedby={typeError ? 'nightly-type-error' : undefined}
+                    value={typePlaceholder ?? selectedType}
+                    onChange={(event) => view.update({ typeId: event.target.value })}
+                  >
+                    {typePlaceholder !== null && (
+                      <option value={typePlaceholder} disabled>
+                        {typeDuplicate
+                          ? 'Chọn lại loại phòng'
+                          : 'Loại phòng không hợp lệ: ' + view.typeId}
+                      </option>
+                    )}
+                    {!activeTypes.length && (
+                      <option value="">{labelUi('Chưa có loại phòng')}</option>
+                    )}
+                    {activeTypes.map((type) => (
+                      <option key={type.id} value={type.id}>
+                        {type.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Giá / đêm ({settings.currency})
+                  <input
+                    aria-label={labelUi('Giá từng đêm')}
+                    required
+                    disabled={rateLocked}
+                    type="text"
+                    inputMode="decimal"
+                    pattern="[0-9]{1,15}([.][0-9]{1,4})?"
+                    maxLength={20}
+                    placeholder={labelUi('Nhập giá áp dụng')}
+                    value={rate.price}
+                    onChange={(event) => setRate((old) => ({ ...old, price: event.target.value }))}
+                  />
+                </label>
+              </div>
+              <div className="rates-form-actions">
+                <label className="rates-checkbox">
+                  <input
+                    type="checkbox"
+                    disabled={rateLocked}
+                    checked={rate.stopSell}
+                    onChange={(event) =>
+                      setRate((old) => ({ ...old, stopSell: event.target.checked }))
+                    }
+                  />
+                  {labelUi('Dừng bán loại phòng trong khoảng ngày này')}
+                </label>
+                <button type="submit" className="primary" disabled={rateLocked}>
+                  {busy ? tUi('common.saving') : labelUi('Áp dụng giá theo ngày')}
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        </CrudPopup>
         {shownPreview && (
           <section className="rates-notice" aria-label="Xem trước cập nhật giá">
             <h3>Xem trước cập nhật giá</h3>
@@ -390,68 +405,82 @@ function NightlyEditor() {
             {notice}
           </p>
         )}
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            run(
-              () => addBlock({ ...range, ...block }),
-              'Đã khóa phòng trong khoảng ngày đã chọn.',
-              true,
-              'blocks',
-            )
+        <CrudPopup
+          title="Khóa phòng theo ngày"
+          busy={busy}
+          error={error}
+          onOpen={() => {
+            setError('')
+            setNotice('')
+            setPreview(null)
           }}
+          closeWhen={feedbackGroup === 'blocks' && Boolean(notice)}
         >
-          <fieldset
-            className="rates-form-section"
-            disabled={
-              busy ||
-              !canWrite ||
-              Boolean(dateError) ||
-              query.loading ||
-              Boolean(query.error) ||
-              !activeRooms.length
-            }
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              run(
+                () => addBlock({ ...range, ...block }),
+                'Đã khóa phòng trong khoảng ngày đã chọn.',
+                true,
+                'blocks',
+              )
+            }}
           >
-            <div className="rates-form-grid">
-              <label>
-                {labelUi('Phòng cần khóa')}
-                <select
-                  aria-label={labelUi('Phòng cần khóa')}
-                  required
-                  value={block.room}
-                  onChange={(event) => setBlock((old) => ({ ...old, room: event.target.value }))}
-                >
-                  {!activeRooms.length && <option value="">{labelUi('Chưa có phòng')}</option>}
-                  {activeRooms.map((room) => (
-                    <option key={room.id} value={room.id}>
-                      {tUi('common.room')} {room.id}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {labelUi('Lý do khóa phòng')}
-                <input
-                  aria-label={labelUi('Lý do khóa phòng')}
-                  required
-                  pattern=".*\S.*"
-                  maxLength="500"
-                  placeholder={labelUi('Ví dụ: bảo trì hoặc sửa chữa')}
-                  value={block.reason}
-                  onChange={(event) => setBlock((old) => ({ ...old, reason: event.target.value }))}
-                />
-              </label>
-            </div>
-            <div className="rates-form-actions">
-              <span className="rates-muted">
-                {labelUi('Phòng có đặt chỗ trong khoảng này sẽ không thể khóa.')}
-              </span>
-              <button type="submit" className="primary">
-                {busy ? tUi('common.saving') : labelUi('Khóa phòng')}
-              </button>
-            </div>
-          </fieldset>
-        </form>
+            <fieldset
+              className="rates-form-section"
+              disabled={
+                busy ||
+                !canWrite ||
+                Boolean(dateError) ||
+                query.loading ||
+                Boolean(query.error) ||
+                !activeRooms.length
+              }
+            >
+              <div className="rates-form-grid">
+                <label>
+                  {labelUi('Phòng cần khóa')}
+                  <select
+                    aria-label={labelUi('Phòng cần khóa')}
+                    required
+                    value={block.room}
+                    onChange={(event) => setBlock((old) => ({ ...old, room: event.target.value }))}
+                  >
+                    {!activeRooms.length && <option value="">{labelUi('Chưa có phòng')}</option>}
+                    {activeRooms.map((room) => (
+                      <option key={room.id} value={room.id}>
+                        {tUi('common.room')} {room.id}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {labelUi('Lý do khóa phòng')}
+                  <input
+                    aria-label={labelUi('Lý do khóa phòng')}
+                    required
+                    pattern=".*\S.*"
+                    maxLength="500"
+                    placeholder={labelUi('Ví dụ: bảo trì hoặc sửa chữa')}
+                    value={block.reason}
+                    onChange={(event) =>
+                      setBlock((old) => ({ ...old, reason: event.target.value }))
+                    }
+                  />
+                </label>
+              </div>
+              <div className="rates-form-actions">
+                <span className="rates-muted">
+                  {labelUi('Phòng có đặt chỗ trong khoảng này sẽ không thể khóa.')}
+                </span>
+                <button type="submit" className="primary">
+                  {busy ? tUi('common.saving') : labelUi('Khóa phòng')}
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        </CrudPopup>
         <div className="rates-section-heading">
           <h3>{labelUi('Các khoảng khóa phòng')}</h3>
           <span className="rates-muted">{roomBlocks.length} khoảng đã cấu hình</span>

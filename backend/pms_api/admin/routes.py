@@ -248,13 +248,29 @@ class CreateTenantView(CommonMethodView):
                 raise ApiError(404, "not_found", "Không tìm thấy tài khoản quản lý khách sạn.")
             if not owner.active or owner.global_role != "USER":
                 raise ApiError(422, "invalid_owner", "Chọn tài khoản khách hàng đang hoạt động.")
-            owner_membership = db.session.scalar(
-                active_owner_membership_query(owner.id)
-                .order_by(TenantUser.tenant_id)
+            # Lock the hotel as membership changes do. Locking tenant_users
+            # would apply its owner-only UPDATE policy to this SaaS read.
+            owner_hotel_id = db.session.scalar(
+                select(Tenant.id)
+                .where(
+                    active_owner_membership_query(owner.id)
+                    .where(TenantUser.tenant_id == Tenant.id)
+                    .exists()
+                )
+                .order_by(Tenant.id)
                 .limit(1)
-                .with_for_update()
+                .with_for_update(of=Tenant)
             )
-            if owner_membership is None:
+            # Recheck after waiting for a concurrent role change to commit.
+            if (
+                owner_hotel_id is None
+                or db.session.scalar(
+                    active_owner_membership_query(owner.id).where(
+                        TenantUser.tenant_id == owner_hotel_id
+                    )
+                )
+                is None
+            ):
                 raise ApiError(
                     422, "invalid_owner", "Chọn tài khoản có vai trò Chủ khách sạn đang hoạt động."
                 )
@@ -535,6 +551,10 @@ def audit_response(tenant_id=None, *, system_only=False):
         conditions.append(AuditLog.event.in_(SAAS_AUDIT_EVENTS))
     if tenant_id is not None:
         conditions.append(AuditLog.tenant_id == tenant_id)
+        if not system_only:
+            from .activity import tenant_actor_ids
+
+            conditions.append(AuditLog.user_id.in_(tenant_actor_ids(tenant_id)))
     for name, column in (
         ("tenantId", AuditLog.tenant_id),
         ("userId", AuditLog.user_id),

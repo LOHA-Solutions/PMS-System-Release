@@ -73,6 +73,8 @@ trường runtime bằng secret manager của hệ thống triển khai:
 | `CHANNEX_ENCRYPTION_KEY` | Khóa Fernet ổn định, dùng chung cho API và worker khi sử dụng OTA |
 | `CHANNEX_WEBHOOK_BASE_URL` | Origin HTTPS công khai của API nếu sử dụng webhook |
 | `CHANNEX_MANAGER_API_KEY_STAGING`, `CHANNEX_MANAGER_API_KEY_PRODUCTION` | Chỉ cấu hình khi cần chức năng Channex cấp hệ thống |
+| `CHANNEX_PRODUCTION_CERTIFIED` | Đặt `true` sau khi Channex duyệt certification của PMS; mặc định `false`, khi đó chưa kích hoạt được Booking.com trên Channex Production |
+| `CHANNEX_ARI_BATCH_INTERVAL_SECONDS` | Khoảng nghỉ giữa hai lượt gửi giá/phòng trống của một khách sạn, 13–3600 giây; mặc định `13` |
 
 API key của từng khách sạn được nhập qua ứng dụng và mã hóa trong database.
 Sao lưu khóa mã hóa riêng với database; không sinh khóa mới mỗi lần deploy.
@@ -131,6 +133,7 @@ trường. Thiếu worker OTA thì LOHA không gửi giá/phòng trống và kh�
 từ kênh bán. Chọn một trong hai cách:
 
 - Một service riêng chạy liên tục: `python manage.py process-channel-jobs --watch`.
+  Dockerfile có sẵn target `channex-worker` chạy lệnh này kèm health check.
 - Coolify Scheduled Task của service backend, tần suất `* * * * *`, timeout `300`:
 
   ```sh

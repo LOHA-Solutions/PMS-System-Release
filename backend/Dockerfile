@@ -1,4 +1,4 @@
-FROM python:3.14-slim@sha256:35caba83af2fe6da9a5d922f9b0156f21d1246a48278c58a08bd253303ba42e8
+FROM python:3.14-slim@sha256:35caba83af2fe6da9a5d922f9b0156f21d1246a48278c58a08bd253303ba42e8 AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -23,3 +23,11 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '8000') + '/api/health', timeout=3)"
 
 CMD ["gunicorn", "--config", "gunicorn_conf.py", "app:create_app()"]
+
+FROM runtime AS channex-worker
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+    CMD python manage.py check-channel-worker
+CMD ["python", "manage.py", "process-channel-jobs", "--watch", "--interval", "5", "--limit", "10"]
+
+# Keep the default build as the HTTP API; the worker is an explicit build target.
+FROM runtime AS api

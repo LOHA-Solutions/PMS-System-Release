@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { ArrowRight, Check, Info } from 'lucide-react'
 import { t as tUi, tr as labelUi, useI18n } from '../../../../shared/i18n/useI18n.js'
-import { RECONCILIATION_HASH } from '../integration'
 import { channelErrorMessage, channelJobStatuses, onboardingConfirmReason } from '../presentation'
 
 export default function BookingOnboarding({
@@ -16,14 +15,11 @@ export default function BookingOnboarding({
   onReconciled,
 }) {
   useI18n()
-  const { hash, search } = useLocation(),
-    navigate = useNavigate()
   const [confirmedRevision, setConfirmedRevision] = useState(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   const working = useRef(false),
     mounted = useRef(true),
-    heading = useRef(null),
     errorNotice = useRef(null)
   const revision = onboarding?.revision
   const blocked = disabledReason || onboardingConfirmReason(onboarding)
@@ -37,13 +33,6 @@ export default function BookingOnboarding({
   useEffect(() => {
     if (error) errorNotice.current?.focus()
   }, [error])
-  useEffect(() => {
-    if (hash !== RECONCILIATION_HASH) return
-    heading.current.scrollIntoView({ block: 'start' })
-    heading.current.focus({ preventScroll: true })
-    // Reloading the data mounts this section again; it must not scroll back here.
-    navigate({ search }, { replace: true })
-  }, [hash, search, navigate])
   async function reconcile(event) {
     event.preventDefault()
     if (working.current || disabled || blocked || confirmedRevision !== revision) return
@@ -70,9 +59,7 @@ export default function BookingOnboarding({
     <section className="ota-panel ota-booking-onboarding" aria-labelledby="ota-onboarding-title">
       <div className="ota-section-header">
         <div>
-          <h2 ref={heading} id="ota-onboarding-title" tabIndex={-1}>
-            {tUi('channels.onboarding.title')}
-          </h2>
+          <h2 id="ota-onboarding-title">{tUi('channels.onboarding.title')}</h2>
           <p>{tUi('channels.onboarding.description')}</p>
         </div>
         <span className={`ota-status ota-status--${reconciled ? 'succeeded' : 'warning'}`}>
@@ -82,7 +69,9 @@ export default function BookingOnboarding({
       <div className="ota-sync-action">
         <ol className="ota-onboarding-steps">
           <li>
-            {tUi('channels.onboarding.loadStep')}{' '}
+            {labelUi(
+              'Trước kích hoạt: nhập booking tương lai từ PMS cũ/hồ sơ Extranet và kiểm tra tồn phòng. Sau kích hoạt: theo dõi yêu cầu kéo booking tự động.',
+            )}{' '}
             <Link to={channelsPath}>
               {tUi('channels.onboarding.openChannels')} <ArrowRight size={14} aria-hidden="true" />
             </Link>
@@ -125,33 +114,36 @@ export default function BookingOnboarding({
             <span>{labelUi(error)}</span>
           </div>
         )}
-        {!reconciled && (
-          <form onSubmit={reconcile}>
-            <label className="ota-onboarding-confirm">
-              <input
-                type="checkbox"
-                checked={Boolean(revision && confirmedRevision === revision)}
-                disabled={busy || disabled || Boolean(blocked)}
-                onChange={(event) => setConfirmedRevision(event.target.checked ? revision : null)}
-              />
-              <span>{tUi('channels.onboarding.confirmStatement')}</span>
-            </label>
-            <button
-              type="submit"
-              className="ota-button ota-button--primary"
-              disabled={
-                busy || disabled || Boolean(blocked) || !revision || confirmedRevision !== revision
-              }
-              aria-describedby="ota-onboarding-hint"
-            >
-              <Check size={16} aria-hidden="true" />
-              {tUi(busy ? 'common.saving' : 'channels.onboarding.confirm')}
-            </button>
-            <p id="ota-onboarding-hint" className="ota-action-hint" role="status">
-              {blocked ? labelUi(blocked) : tUi('channels.onboarding.confirmHint')}
-            </p>
-          </form>
-        )}
+        <form onSubmit={reconcile}>
+          <label className="ota-onboarding-confirm">
+            <input
+              type="checkbox"
+              checked={Boolean(revision && confirmedRevision === revision)}
+              disabled={busy || disabled || Boolean(blocked)}
+              onChange={(event) => setConfirmedRevision(event.target.checked ? revision : null)}
+            />
+            <span>{tUi('channels.onboarding.confirmStatement')}</span>
+          </label>
+          <button
+            type="submit"
+            className="ota-button ota-button--primary"
+            disabled={
+              busy || disabled || Boolean(blocked) || !revision || confirmedRevision !== revision
+            }
+            aria-describedby="ota-onboarding-hint"
+          >
+            <Check size={16} aria-hidden="true" />
+            {tUi(busy ? 'common.saving' : 'channels.onboarding.confirm')}
+          </button>
+          <p id="ota-onboarding-hint" className="ota-action-hint" role="status">
+            {blocked ? labelUi(blocked) : tUi('channels.onboarding.confirmHint')}
+            {!blocked &&
+              ' ' +
+                labelUi(
+                  'Chỉnh giá, Room to Sell và tỷ lệ giá/tồn trên cùng ghép nối không cần xác nhận lại.',
+                )}
+          </p>
+        </form>
       </div>
     </section>
   )

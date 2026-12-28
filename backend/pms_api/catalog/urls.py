@@ -12,6 +12,8 @@ class URL(CommonURL):
     SETTINGS_ROUTE = "/settings"
     RATES_ROUTE = "/rates"
     SAVE_RATES_ROUTE = "/rates"
+    PREVIEW_RATE_BULK_ROUTE = "/rates/bulk/preview"
+    SAVE_RATE_BULK_ROUTE = "/rates/bulk"
     ROOM_BLOCKS_ROUTE = "/room-blocks"
     ADD_ROOM_BLOCK_ROUTE = "/room-blocks"
     DELETE_ROOM_BLOCK_ROUTE = "/room-blocks/<block_id>"
@@ -20,6 +22,29 @@ class URL(CommonURL):
 
 
 catalog = Blueprint("catalog", __name__, url_prefix="/api/tenants/<tenant_id>")
+
+URL.register(
+    catalog,
+    "/rate-plans/direct",
+    "pms_api.catalog.rate_plans:DirectRatePlansView",
+    endpoint="direct_rate_plans",
+    methods=["GET"],
+)
+
+URL.register(
+    catalog,
+    "/rate-plans",
+    "pms_api.catalog.rate_plans:SaveRoomRatePlanView",
+    endpoint="save_room_rate_plan",
+    methods=["POST"],
+)
+URL.register(
+    catalog,
+    "/rate-plans/<plan_id>/prices",
+    "pms_api.catalog.rate_plans:SavePlanPricesView",
+    endpoint="save_plan_prices",
+    methods=["PUT"],
+)
 
 URL.register(
     catalog,
@@ -71,6 +96,22 @@ URL.register(
 
 URL.register(
     catalog,
+    URL.PREVIEW_RATE_BULK_ROUTE,
+    "pms_api.catalog.rate_bulk:PreviewRateBulkView",
+    endpoint="preview_rate_bulk_route",
+    methods=["POST"],
+)
+
+URL.register(
+    catalog,
+    URL.SAVE_RATE_BULK_ROUTE,
+    "pms_api.catalog.rate_bulk:SaveRateBulkView",
+    endpoint="save_rate_bulk_route",
+    methods=["PUT"],
+)
+
+URL.register(
+    catalog,
     URL.ROOM_BLOCKS_ROUTE,
     "pms_api.catalog.routes:RoomBlocksRouteView",
     endpoint="room_blocks_route",
@@ -99,6 +140,14 @@ URL.register(
     "pms_api.catalog.routes:AvailabilityRouteView",
     endpoint="availability_route",
     methods=["GET"],
+)
+
+URL.register(
+    catalog,
+    "/availability/bulk",
+    "pms_api.catalog.room_to_sell:SaveRoomToSellView",
+    endpoint="save_room_to_sell",
+    methods=["PUT"],
 )
 
 URL.register(

@@ -1,3 +1,4 @@
+import { tr as labelUi } from '../../../shared/i18n/useI18n.js'
 import { formatDate, parseIsoDate } from '../../../shared/lib/date.js'
 import { money } from '../data/model.js'
 
@@ -83,6 +84,8 @@ const errors = {
     'Có loại phòng hoặc ngày chưa có giá lớn hơn 0 nên đang đóng bán trên OTA; giá và phòng trống còn lại đã gửi. Nhập giá cơ bản hoặc giá theo ngày, LOHA sẽ gửi lại.',
   channel_rate_rejected:
     'Channex từ chối giá của một số đêm nên OTA còn giữ giá cũ và LOHA chưa tăng phòng trống các đêm đó; phần còn lại đã gửi. Kiểm tra giá tối thiểu và tối đa của khách sạn trên Channex rồi gửi lại.',
+  channel_room_count_rejected:
+    'Channex từ chối số phòng mới của một loại phòng nên phòng trống tăng thêm chưa lên OTA; phần còn lại đã gửi. Kiểm tra số phòng của loại phòng đó trên Channex rồi gửi lại.',
   channel_stock_rejected:
     'Channex từ chối số phòng trống của một số đêm nên OTA còn giữ số cũ; phần còn lại đã gửi. Kiểm tra số phòng của loại phòng đó trên Channex rồi gửi lại.',
   channel_rate_unverified:
@@ -98,6 +101,12 @@ const errors = {
     'LOHA gặp lỗi khi xử lý yêu cầu này. Đặt phòng, giá và phòng trống được tự thử lại; nếu lỗi kéo dài, nhờ quản trị viên kiểm tra nhật ký hệ thống.',
   channel_stock_settling:
     'Channex đang tự điều chỉnh phòng trống cho đặt phòng OTA vừa đến. LOHA sẽ so lại sau ít giây.',
+  channel_queue_paused:
+    'Tác vụ đang tạm dừng theo chính sách quản trị. Dữ liệu đang chờ vẫn được giữ lại.',
+  channel_ari_pacing:
+    'Chưa đến lượt gửi giá và phòng trống tiếp theo. Chờ đến thời điểm được phép rồi gửi lại.',
+  channel_job_not_ready:
+    'Chưa đủ điều kiện thực hiện lượt gửi này. Kiểm tra ghép nối, đối soát tồn phòng và lịch sử trước khi gửi lại.',
   channel_bookings_pending:
     'Còn đặt phòng OTA chưa tải xong hoặc chưa rõ ngày ở, nên LOHA chỉ giảm phòng trống, chưa tăng. Hệ thống tự gửi tiếp sau khi các đặt phòng đó được xử lý.',
   booking_financial_extras_unsupported:
@@ -140,10 +149,19 @@ const errors = {
     'Gói dịch vụ chưa hoạt động hoặc đã hết hạn. Cần gia hạn để tiếp tục đồng bộ.',
 }
 
-export function channelErrorMessage(code) {
-  return Object.hasOwn(errors, code)
+// Why Channex did not answer; the two texts are translated separately.
+export function channelErrorMessage(code, failure) {
+  const message = Object.hasOwn(errors, code)
     ? errors[code]
     : 'Yêu cầu chưa hoàn tất. Nhờ quản trị viên kiểm tra kết nối và dữ liệu tại Channex.'
+  const cause = {
+    timeout: `Channex không phản hồi trong ${failure?.timeoutSeconds} giây.`,
+    dns: 'Không phân giải được tên miền Channex.',
+    tls: 'Không thiết lập được kết nối TLS với Channex.',
+    connection: 'Kết nối tới Channex bị ngắt hoặc bị từ chối.',
+    transport: 'Không nhận được phản hồi hợp lệ qua kết nối mạng.',
+  }[failure?.type]
+  return cause ? `${labelUi(message)} ${labelUi(cause)}` : message
 }
 
 const incidentEvents = {
@@ -172,7 +190,7 @@ const incidentTypes = {
   local_stay_change_requires_provider_confirmation:
     'Booking OTA đã đổi ngày hoặc phòng trong PMS nhưng OTA chưa biết. Cập nhật thay đổi trên trang quản trị của OTA nếu cần.',
   inventory_waits_for_reconciliation:
-    'Khách sạn chưa xác nhận đối chiếu nên giá mới, ngày mở bán lại và phòng tăng thêm chưa lên OTA; LOHA chỉ giảm phòng trống. Đối chiếu rồi xác nhận, việc này tự đóng.',
+    'Chưa xác nhận đối chiếu nên giá mới, ngày mở bán lại và phòng tăng thêm chưa lên OTA; LOHA chỉ giảm phòng trống. Quản trị viên đối chiếu rồi xác nhận tại mục Kiểm tra mở bán, việc này tự đóng.',
   reviewed_booking_imported_check_duplicate:
     'OTA gửi bản cập nhật mới nên LOHA đã tự nhập booking này và đóng mục chờ đối soát. Nếu khách sạn đã nhập tay booking đó trước, hãy hủy một trong hai để không giữ trùng phòng.',
 }
@@ -228,7 +246,8 @@ export function channelJobSuccessMessage(job) {
   if (job.kind === 'load_bookings')
     return 'Đã yêu cầu OTA gửi đặt phòng cũ. Nhận cập nhật và đối chiếu đặt phòng, tồn phòng trước khi xác nhận.'
   if (job.stockOnly)
-    return 'Đã giảm phòng trống nơi cần giảm. Giá mới, ngày mở bán lại và phòng tăng thêm chờ khách sạn xác nhận đối chiếu.'
+    return 'Đã giảm phòng trống nơi cần giảm. Giá mới, ngày mở bán lại và phòng tăng thêm chờ xác nhận đối chiếu.'
+  if (job.kind === 'push_ari') return 'Channex đã chấp nhận ARI. Chưa xác minh giao nhận tại OTA.'
   return 'Đồng bộ hoàn tất'
 }
 

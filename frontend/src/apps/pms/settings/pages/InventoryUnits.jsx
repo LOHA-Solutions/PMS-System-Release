@@ -1,3 +1,4 @@
+import FormDialog from '../../components/FormDialog.jsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Check, Pencil, Plus, Ruler, Save, Search, X } from 'lucide-react'
 import { t as tUi, useI18n } from '../../../../shared/i18n/useI18n.js'
@@ -125,51 +126,55 @@ export default function InventoryUnits() {
       )}
 
       {canWrite && draft && (
-        <form className="inventory-units-editor" onSubmit={save} data-workspace-draft>
-          <fieldset disabled={busy}>
-            <div className="inventory-units-editor-heading">
-              <h3>{tUi(draft.id ? 'inventorySettings.editUnit' : 'inventorySettings.addUnit')}</h3>
-              <button
-                type="button"
-                className="inventory-units-icon-button"
-                aria-label={tUi('common.close')}
-                onClick={closeEditor}
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </div>
-            <label htmlFor={`${formId}-name`}>
-              {tUi('inventorySettings.unitName')} <span aria-hidden="true">*</span>
-            </label>
-            <input
-              id={`${formId}-name`}
-              autoFocus
-              required
-              maxLength={160}
-              value={draft.name}
-              placeholder={tUi('inventorySettings.unitPlaceholder')}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, name: event.target.value }))
-              }
-            />
-            <div className="inventory-units-editor-footer">
-              <span>{tUi('inventorySettings.requiredHint')}</span>
-              <div>
-                <button type="button" className="inventory-units-button" onClick={closeEditor}>
-                  {tUi('common.cancel')}
-                </button>
+        <FormDialog title="Đơn vị tính" busy={busy} error={error} onClose={closeEditor}>
+          <form className="inventory-units-editor" onSubmit={save} data-workspace-draft>
+            <fieldset disabled={busy}>
+              <div className="inventory-units-editor-heading">
+                <h3>
+                  {tUi(draft.id ? 'inventorySettings.editUnit' : 'inventorySettings.addUnit')}
+                </h3>
                 <button
-                  type="submit"
-                  className="inventory-units-button inventory-units-primary"
-                  disabled={!draft.name.trim()}
+                  type="button"
+                  className="inventory-units-icon-button"
+                  aria-label={tUi('common.close')}
+                  onClick={closeEditor}
                 >
-                  <Save size={16} aria-hidden="true" />
-                  {busy ? tUi('common.saving') : tUi('inventorySettings.save')}
+                  <X size={18} aria-hidden="true" />
                 </button>
               </div>
-            </div>
-          </fieldset>
-        </form>
+              <label htmlFor={`${formId}-name`}>
+                {tUi('inventorySettings.unitName')} <span aria-hidden="true">*</span>
+              </label>
+              <input
+                id={`${formId}-name`}
+                autoFocus
+                required
+                maxLength={160}
+                value={draft.name}
+                placeholder={tUi('inventorySettings.unitPlaceholder')}
+                onChange={(event) =>
+                  setDraft((current) => ({ ...current, name: event.target.value }))
+                }
+              />
+              <div className="inventory-units-editor-footer">
+                <span>{tUi('inventorySettings.requiredHint')}</span>
+                <div>
+                  <button type="button" className="inventory-units-button" onClick={closeEditor}>
+                    {tUi('common.cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    className="inventory-units-button inventory-units-primary"
+                    disabled={!draft.name.trim()}
+                  >
+                    <Save size={16} aria-hidden="true" />
+                    {busy ? tUi('common.saving') : tUi('inventorySettings.save')}
+                  </button>
+                </div>
+              </div>
+            </fieldset>
+          </form>
+        </FormDialog>
       )}
 
       <div className="inventory-units-toolbar">

@@ -128,6 +128,7 @@ def register_commands(app):
     app.cli.add_command(init_admin)
     app.cli.add_command(seed_local)
     app.cli.add_command(process_channel_jobs)
+    app.cli.add_command(check_channel_worker)
     app.cli.add_command(process_housekeeping_plans)
 
 
@@ -144,11 +145,36 @@ def database_check():
     click.echo("PostgreSQL connection and migrations: OK")
 
 
+@click.command("check-channel-worker")
+@click.option("--tenant", help="Match the worker's --tenant scope; omit for the all-hotel worker.")
+@click.option("--max-age", type=click.IntRange(5, 86400), default=120, show_default=True)
+@with_appcontext
+def check_channel_worker(tenant, max_age):
+    """Read the worker heartbeat, without processing jobs or contacting Channex."""
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from .core_models import utcnow
+    from .worker_health import WorkerHeartbeat
+
+    try:
+        set_context(is_system=True, is_service=True)
+        key = f"channels:tenant:{tenant}" if tenant else "channels:all"
+        row = db.session.get(WorkerHeartbeat, key)
+        if row is None:
+            raise click.ClickException("Channex worker heartbeat is missing for this scope.")
+        age = max(0, int((utcnow() - row.last_seen_at).total_seconds()))
+        if age > max_age:
+            raise click.ClickException(f"Channex worker heartbeat is stale ({age}s > {max_age}s).")
+    except SQLAlchemyError:
+        raise click.ClickException("Cannot read the Channex worker heartbeat.") from None
+    click.echo(f"Channex worker heartbeat: OK ({age}s old)")
+
+
 @click.command("process-channel-jobs")
 @click.option("--tenant", help="Limit processing to one hotel; omit for all pending hotels.")
 @click.option("--limit", type=click.IntRange(1, 100), default=100, show_default=True)
 @click.option("--watch", is_flag=True, help="Keep polling; run as a separate worker service.")
-@click.option("--interval", type=click.IntRange(5, 300), default=15, show_default=True)
+@click.option("--interval", type=click.IntRange(5, 300), default=5, show_default=True)
 @with_appcontext
 def process_channel_jobs(tenant, limit, watch, interval):
     from .channels.models import ChannelConnection, ChannelJob

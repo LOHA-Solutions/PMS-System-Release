@@ -22,7 +22,8 @@ def require_reconciled(connection):
         )
 
 
-def invalidate_inventory(connection):
+def invalidate_inventory(connection, *, require_reconciliation=True):
+    """Invalidate ARI receipts; structural changes also require booking sign-off."""
     # A publication that only lowers stock may still run: its next step sees the new revision.
     if connection.inventory_reconciled_at is not None and db.session.scalar(
         select(ChannelJob.id)
@@ -38,7 +39,8 @@ def invalidate_inventory(connection):
             "channel_inventory_publishing",
             "Đang gửi giá hoặc tồn phòng. Chờ lượt gửi hoàn tất rồi thử lại.",
         )
-    connection.inventory_reconciled_at = None
+    if require_reconciliation:
+        connection.inventory_reconciled_at = None
     connection.inventory_revision = uid()
 
 
@@ -170,6 +172,7 @@ def onboarding_json(connection):
         "pendingBookings": pending,
         "reviewCount": reviews,
         "loads": [job_json(row) for row in loads],
+        "workflow": connection.onboarding_state or {},
     }
 
 
@@ -207,6 +210,20 @@ def request_existing_bookings(environment, client, prop, entity):
         dedupe,
         retry_failed=True,
     )
+    from .workflow import is_booking, save_checkpoint
+
+    if is_booking(entity):
+        save_checkpoint(
+            connection,
+            entity,
+            {
+                "phase": "ACTIVE_IMPORT_PENDING",
+                "importJobId": row.id,
+                "postActivationSeed": False,
+                "signedOffAt": None,
+                "signedOffBy": None,
+            },
+        )
     audit(
         "channel.booking_load_requested",
         "channel_job",

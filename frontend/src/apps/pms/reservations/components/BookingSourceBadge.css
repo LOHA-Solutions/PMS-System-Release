@@ -1,0 +1,97 @@
+.booking-source-badge {
+  display: inline-flex;
+  position: relative;
+  flex: 0 0 24px;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  overflow: hidden;
+  border: 1px solid rgb(0 0 0 / 8%);
+  border-radius: 7px;
+  background: #edf1f5;
+  color: #46576b;
+  font-family: Arial, sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.5px;
+  text-transform: none;
+}
+.booking-source-badge--booking {
+  background: #003b95;
+  color: #fff;
+}
+.booking-source-badge--agoda {
+  background: #fff;
+  color: #273342;
+  font-size: 20px;
+  padding-bottom: 4px;
+}
+.booking-source-badge--airbnb {
+  background: #e84358;
+  color: #fff;
+}
+.booking-source-badge--expedia {
+  background: #ffdc40;
+  color: #182b49;
+}
+.booking-source-badge--traveloka {
+  background: #087fba;
+  color: #fff;
+}
+.booking-source-badge--trip {
+  background: #1259d6;
+  color: #fff;
+}
+.booking-source-badge--hotels {
+  background: #bd1633;
+  color: #fff;
+}
+.booking-source-badge--vrbo {
+  background: #263d9a;
+  color: #fff;
+}
+.booking-source-badge--direct,
+.booking-source-badge--walk-in {
+  background: #fff;
+  color: #356051;
+}
+.booking-source-badge--phone {
+  background: #fff;
+  color: #425e7a;
+}
+.booking-source-badge--website,
+.booking-source-badge--ota {
+  background: #fff;
+  color: #3b5aa6;
+}
+.booking-source-badge--other {
+  font-size: 10px;
+  letter-spacing: 0;
+}
+.booking-source-badge-dots {
+  display: flex;
+  position: absolute;
+  inset-inline: 3px;
+  bottom: 4px;
+  justify-content: space-between;
+}
+.booking-source-badge-dots i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #df304b;
+}
+.booking-source-badge-dots i:nth-child(2) {
+  background: #f6bb22;
+}
+.booking-source-badge-dots i:nth-child(3) {
+  background: #54ac55;
+}
+.booking-source-badge-dots i:nth-child(4) {
+  background: #8d53a6;
+}
+.booking-source-badge-dots i:nth-child(5) {
+  background: #397bc8;
+}

@@ -37,6 +37,7 @@ class URL(CommonURL):
     RETRY_JOB = "/api/tenants/<tenant_id>/channels/jobs/<job_id>/retry"
     WEBHOOK = "/api/channex/webhooks/<tenant_id>"
     RECONCILE_INVENTORY = "/api/tenants/<tenant_id>/channels/onboarding/reconcile"
+    RATE_SCHEDULE = "/api/tenants/<tenant_id>/channels/rate-plans/<rate_plan_id>/prices"
 
     REMOTE_CHANNELS = "/api/tenants/<tenant_id>/channels/remote"
     REMOTE_CREATE_CHANNEL = "/api/tenants/<tenant_id>/channels/remote"
@@ -57,6 +58,37 @@ class URL(CommonURL):
 
 
 channels = Blueprint("channels", __name__)
+
+URL.register(
+    channels,
+    "/api/tenants/<tenant_id>/channels/mapping-workspace",
+    "pms_api.channels.mapping_workspace:MappingWorkspaceView",
+    endpoint="mapping_workspace",
+    methods=["GET", "PUT"],
+)
+
+for rule, handler, endpoint, methods in (
+    ("queue", "QueueView", "support_queue", ["GET"]),
+    ("queue/jobs/<job_id>/run", "RunJobView", "support_queue_run", ["POST"]),
+    ("queue/setup", "SetupView", "support_queue_setup", ["POST"]),
+    ("queue/policy", "PolicyView", "support_queue_policy", ["PUT"]),
+    ("queue/resume", "ResumeQueueView", "support_queue_resume", ["POST"]),
+):
+    CommonURL.register(
+        channels,
+        "/api/admin/channex/tenants/<tenant_id>/channels/" + rule,
+        "pms_api.channels.queue_admin:" + handler,
+        endpoint=endpoint,
+        methods=methods,
+    )
+
+URL.register(
+    channels,
+    URL.RATE_SCHEDULE,
+    "pms_api.channels.rate_pricing:RateScheduleView",
+    endpoint="rate_schedule",
+    methods=["GET", "PUT"],
+)
 
 CommonURL.register(
     channels,

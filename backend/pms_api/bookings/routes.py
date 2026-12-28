@@ -740,6 +740,7 @@ class CreateReservationView(CommonMethodView):
             currency=data.get("currency"),
             voucher_code=data.get("voucherCode"),
             redeem=True,
+            rate_plan_ids=data.get("ratePlanIds"),
         )
         guests = resolve_guests(tenant_id, data)
         check_guest_capacity(tenant_id, rooms, guests)
@@ -822,6 +823,12 @@ class EditReservationView(CommonMethodView):
             numbers != sorted(room.room_number for room in old_rooms)
             or start != row.check_in
             or end != row.check_out
+            or "ratePlanIds" in data
+            and data["ratePlanIds"]
+            != {
+                key: value["id"]
+                for key, value in (row.pricing_snapshot or {}).get("hotelRatePlans", {}).items()
+            }
         )
         if changed and row.status == "IN_HOUSE":
             raise ApiError(
@@ -853,7 +860,8 @@ class EditReservationView(CommonMethodView):
         else:
             following_ota = False
         if channel_booking and (
-            (stay_differs and not following_ota)
+            bool(data.get("ratePlanIds"))
+            or (stay_differs and not following_ota)
             or ("source" in data or "sourceId" in data)
             and (data.get("sourceId") or data.get("source")) not in (row.source_id, row.source_name)
         ):
@@ -874,7 +882,23 @@ class EditReservationView(CommonMethodView):
             lock_inventory(tenant_id, kinds, min(start, row.check_in), max(end, row.check_out))
             check_overlaps(tenant_id, rooms, start, end, row.id)
             quote = quote_stay(
-                tenant_id, numbers, start, end, currency=row.currency, voucher_policy=voucher_policy
+                tenant_id,
+                numbers,
+                start,
+                end,
+                currency=row.currency,
+                voucher_policy=voucher_policy,
+                rate_plan_ids=data.get(
+                    "ratePlanIds",
+                    {
+                        key: value["id"]
+                        for key, value in (row.pricing_snapshot or {})
+                        .get("hotelRatePlans", {})
+                        .items()
+                    },
+                )
+                if not channel_booking
+                else None,
             )
             if channel_booking and not stay_differs:
                 # Keep retained rooms' own OTA rates when only some rooms are moved.

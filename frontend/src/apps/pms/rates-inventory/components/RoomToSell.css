@@ -1,0 +1,185 @@
+.pms-rates-page.pms-domain-page .room-to-sell-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 16px;
+  padding: 12px;
+  border-block: 1px solid #e2e8f0;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-weekdays {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-weekdays legend {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-weekdays label {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  font-size: 12px;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-weekdays input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-adjust {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-adjust label {
+  display: grid;
+  flex: 0 1 auto;
+  gap: 6px;
+  width: auto;
+  font-size: 12px;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-adjust input {
+  width: 100px;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-hint {
+  margin: 10px 12px;
+  color: #526175;
+  font-size: 12px;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-scroll {
+  max-height: 60dvh;
+  overflow: auto;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-table {
+  --room-to-sell-label-width: 190px;
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 100%;
+  width: calc(var(--room-to-sell-label-width) + var(--room-to-sell-day-count) * 54px);
+  table-layout: fixed;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-label-column {
+  width: var(--room-to-sell-label-width);
+}
+.pms-rates-page.pms-domain-page .room-to-sell-day-column {
+  width: 54px;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-table :is(th, td) {
+  padding: 0;
+  border-right: 1px solid #dce3ea;
+  border-bottom: 1px solid #dce3ea;
+  text-align: center;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-table button {
+  display: block;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-table button:focus-visible {
+  outline: 3px solid #1d4ed8;
+  outline-offset: -3px;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-table small {
+  display: block;
+  font-size: 10px;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f3f6fa;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #f3f6fa;
+  text-align: left;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-table th:first-child button {
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-table thead th:first-child {
+  z-index: 3;
+  padding: 8px;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-table .is-weekend {
+  background: #e1edf9;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-table .is-available {
+  background: #eff9e8;
+  color: #22552e;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-table .is-empty {
+  background: #fce7e7;
+  color: #8d3535;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-table .is-selected {
+  background: #dbeafe;
+  color: #123c81;
+  box-shadow: inset 0 0 0 2px #2563eb;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-view {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-view label {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-direction: row;
+  width: auto;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-view input[type='radio'] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+}
+.pms-rates-page.pms-domain-page .room-to-sell-view input[type='month'] {
+  flex: none;
+  width: auto;
+  min-width: 150px;
+}
+@media (max-width: 600px) {
+  .pms-rates-page.pms-domain-page .room-to-sell-adjust {
+    width: 100%;
+  }
+  .pms-rates-page.pms-domain-page .room-to-sell-adjust label:first-child {
+    width: 100%;
+  }
+  .pms-rates-page.pms-domain-page .room-to-sell-adjust select {
+    width: 100%;
+  }
+  .pms-rates-page.pms-domain-page .room-to-sell-table {
+    --room-to-sell-label-width: 140px;
+  }
+}

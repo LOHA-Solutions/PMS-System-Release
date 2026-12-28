@@ -68,13 +68,18 @@ def provider_error(error, *, mutation=False):
         raise ApiError(
             422, code, "Channex từ chối nội dung vừa gửi. Kiểm tra lại thông tin rồi thử lại."
         ) from None
+    message = (
+        "Chưa xác nhận được thay đổi trên Channex. Tải lại danh mục trước khi gửi lại để tránh tạo trùng."
+        if mutation
+        else "Chưa tải được dữ liệu Channex hợp lệ. Vui lòng thử lại hoặc kiểm tra quyền của khóa API."
+    )
+    if error.request_attempts > 1:
+        message += f" Đã thử {error.request_attempts}/3 lần; mỗi lần chờ tối đa 5 giây."
     # Never answer 502 or 504: Cloudflare replaces those bodies and the browser sees no reason.
     raise ApiError(
         503 if error.retryable or mutation else 422,
         code,
-        "Chưa xác nhận được thay đổi trên Channex. Tải lại danh mục trước khi gửi lại để tránh tạo trùng."
-        if mutation
-        else "Chưa tải được dữ liệu Channex hợp lệ. Vui lòng thử lại hoặc kiểm tra quyền của khóa API.",
+        message,
     ) from None
 
 
@@ -353,6 +358,9 @@ class RemotePropertiesView(CommonMethodView):
 
 
 def property_input():
+    from ..channels.access import require_channel_csrf
+
+    require_channel_csrf()
     query_values(set())
     data = payload()
     required = {"accountId", "name", "currency", "timezone"}
@@ -460,12 +468,43 @@ class RemoteCatalogView(CommonMethodView):
                 value["currency"],
                 remote_view=True,
             )
-            mapped = {
-                row.remote_room_type_id for row in property_mappings(environment, value["id"])
-            }
+            mappings = property_mappings(environment, value["id"])
+            mapped = {row.remote_room_type_id for row in mappings}
             for room in catalog["roomTypes"]:
                 room["mapped"] = room["id"] in mapped
-            return {"environment": environment, "property": value, **catalog}
+            for plan in catalog["ratePlans"]:
+                plan["pricingEditable"] = (
+                    plan["editable"]
+                    and plan["supported"]
+                    and any(
+                        row.remote_rate_plan_id == plan["id"]
+                        and row.active
+                        and not row.pause_requested
+                        for row in mappings
+                    )
+                )
+            pms_rooms = []
+            if value.get("linkedHotel"):
+                from ..channels.room_counts import source_rooms
+
+                tenant_id = value["linkedHotel"]["tenantId"]
+                hotel_access(tenant_id, "channels.view")
+                pms_rooms = source_rooms(tenant_id)
+                for room in pms_rooms:
+                    room["remoteRoomTypeId"] = next(
+                        (
+                            mapping.remote_room_type_id
+                            for mapping in mappings
+                            if mapping.room_type_id == room["id"]
+                        ),
+                        None,
+                    )
+            return {
+                "environment": environment,
+                "property": value,
+                **catalog,
+                "pmsRoomTypes": pms_rooms,
+            }
         except ProviderError as error:
             provider_error(error)
 
@@ -494,10 +533,14 @@ def lock_linked_property(environment, property_id):
         lock_tenant(tenant_id)
 
 
-def mutation_input(fields):
+def mutation_input(fields, optional=()):
+    from ..channels.access import require_channel_csrf
+
+    require_channel_csrf()
     query_values(set())
     data = payload()
-    if set(data) != {"accountId", "name", *fields}:
+    required = {"accountId", "name", *fields}
+    if required - data.keys() or data.keys() - required - set(optional):
         raise ApiError(422, "invalid_channex_payload", "Các trường chỉnh sửa Channex không hợp lệ.")
     name = data["name"]
     if (
@@ -530,7 +573,7 @@ class SaveRemoteRoomTypeView(CommonMethodView):
     @staticmethod
     @require_system()
     def dispatch_request(property_id, room_type_id=None):
-        data = mutation_input({"countOfRooms", "adults", "children", "infants"})
+        data = mutation_input({"countOfRooms", "adults", "children", "infants"}, {"pmsRoomTypeId"})
         fields = (
             ("countOfRooms", "count_of_rooms", 1, 10000),
             ("adults", "occ_adults", 1, 50),
@@ -549,6 +592,49 @@ class SaveRemoteRoomTypeView(CommonMethodView):
         try:
             prop = property_values(verify_property(client, property_id))
             lock_linked_property(environment, prop["id"])
+            if "pmsRoomTypeId" in data:
+                from ..channels.room_counts import source_rooms
+
+                tenant_id = db.session.scalar(
+                    select(ChannelConnection.tenant_id).where(
+                        ChannelConnection.environment == environment,
+                        ChannelConnection.property_id == prop["id"],
+                    )
+                )
+                if identifier or not tenant_id:
+                    raise ApiError(
+                        422,
+                        "room_source_invalid",
+                        "Chọn hạng phòng của khách sạn PMS đang liên kết.",
+                    )
+                hotel_access(tenant_id, "channels.write")
+                source = next(
+                    (
+                        room
+                        for room in source_rooms(tenant_id)
+                        if room["id"] == data["pmsRoomTypeId"]
+                    ),
+                    None,
+                )
+                if not source or source["countOfRooms"] < 1:
+                    raise ApiError(
+                        422, "room_source_invalid", "Hạng phòng PMS cần có phòng đang hoạt động."
+                    )
+                if any(
+                    mapping.room_type_id == source["id"]
+                    for mapping in property_mappings(environment, prop["id"])
+                ):
+                    raise ApiError(
+                        409,
+                        "room_source_mapped",
+                        "Hạng phòng PMS đã ghép Channex. Cập nhật hạng đã ghép để tránh tạo trùng.",
+                    )
+                data = {
+                    **data,
+                    "countOfRooms": source["countOfRooms"],
+                    "adults": source["capacity"],
+                }
+                values.update(count_of_rooms=data["countOfRooms"], occ_adults=data["adults"])
             mapped = False
             if identifier:
                 old = client.catalog_entity("room_types", identifier)

@@ -29,6 +29,7 @@ import { usePms } from '../data/usePms'
 import { ROLE_NAMES } from '../data/access'
 import LegacyOverlay from './LegacyOverlay'
 import { notificationTarget } from './notificationTargets.js'
+import { useDraftNavigation } from '../../../shared/drafts/DraftGuardProvider.jsx'
 import './NotificationBell.css'
 
 const badgeRefreshInterval = 60_000
@@ -87,6 +88,7 @@ const eventAppearance = {
   ROOM_MAINTENANCE: { icon: Wrench, tone: 'amber' },
   PAYMENT_RECEIVED: { icon: CreditCard, tone: 'green' },
   OTA_SYNC_ERROR: { icon: TriangleAlert, tone: 'red' },
+  OTA_SYNC_COMPLETED: { icon: RefreshCw, tone: 'green' },
 }
 
 function EventSymbol({ code }) {
@@ -116,7 +118,7 @@ function NotificationLoading() {
   )
 }
 
-export default function NotificationBell() {
+export default function NotificationBell({ reloadPage = () => window.location.reload() } = {}) {
   const pms = usePms()
   const routed = useInRouterContext()
   if (!pms.tenantId || !pms.access('notifications.view', undefined, false).allowed) return null
@@ -125,12 +127,14 @@ export default function NotificationBell() {
       key={`${pms.tenantId}:${pms.user?.id}:${pms.authGeneration}`}
       pms={pms}
       routed={routed}
+      reloadPage={reloadPage}
     />
   )
 }
 
-function Inbox({ pms, routed }) {
+function Inbox({ pms, routed, reloadPage }) {
   const { apiText } = useI18n()
+  const navigation = useDraftNavigation()
   const panelId = useId(),
     titleId = useId()
   const [open, setOpen] = useState(false),
@@ -646,7 +650,10 @@ function Inbox({ pms, routed }) {
                   ) : items.length ? (
                     <ul className="pms-notification-list">
                       {items.map((item) => {
-                        const target = notificationTarget(item, targetScope)
+                        const target =
+                          item.eventCode === 'OTA_SYNC_COMPLETED'
+                            ? null
+                            : notificationTarget(item, targetScope)
                         return (
                           <li className={item.readAt ? undefined : 'is-unread'} key={item.id}>
                             <EventSymbol code={item.eventCode} />
@@ -680,6 +687,25 @@ function Inbox({ pms, routed }) {
                                 >
                                   <ArrowUpRight size={16} aria-hidden="true" />
                                   {labelUi(targetLabels[target.kind])}
+                                </button>
+                              )}
+                              {item.eventCode === 'OTA_SYNC_COMPLETED' && (
+                                <button
+                                  type="button"
+                                  className="pms-notification-button is-quiet pms-notification-open"
+                                  disabled={busy || writesPending}
+                                  onClick={() =>
+                                    navigation.requestLeave(() =>
+                                      act(async () => {
+                                        if (!item.readAt && readMarkerAccess.allowed)
+                                          await markRead(item)
+                                        if (active.current) reloadPage()
+                                      }),
+                                    )
+                                  }
+                                >
+                                  <RefreshCw size={16} aria-hidden="true" />
+                                  {tUi('notification.reloadPage')}
                                 </button>
                               )}
                               {target?.status === 'unavailable' && (
