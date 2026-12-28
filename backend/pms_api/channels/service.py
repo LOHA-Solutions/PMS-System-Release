@@ -30,7 +30,7 @@ from ..catalog.routes import date_range, money_value
 from ..core_models import TenantUser, User, utcnow
 from ..extensions import db
 from ..pricing.engine import business_date
-from ..security import GLOBAL_ROLES, ApiError, audit, set_context
+from ..security import GLOBAL_ROLES, ApiError, audit, set_context, whole_hotel
 from ..subscriptions import enforce_entitlements, entitlement, feature_enabled, lock_tenant
 from .ari_window import publication_windows
 from .client import (
@@ -979,30 +979,32 @@ def ari_snapshot(tenant_id, connection, client, details):
     ):
         rooms_by_type[type_id].add(room_id)
     blocked, booked = defaultdict(set), Counter()
-    for block in db.session.scalars(
-        select(RoomBlock).where(
-            RoomBlock.tenant_id == tenant_id,
-            RoomBlock.start_date <= last,
-            RoomBlock.end_date > first,
-        )
-    ):
-        for day in sold_nights(block.start_date, block.end_date):
-            blocked[day].add(block.room_id)
-    for type_id, start, end in db.session.execute(
-        select(
-            ReservationRoom.room_type_id,
-            ReservationRoom.check_in,
-            ReservationRoom.check_out,
-        ).where(
-            ReservationRoom.tenant_id == tenant_id,
-            ReservationRoom.room_type_id.in_(type_ids),
-            ReservationRoom.active.is_(True),
-            ReservationRoom.check_in <= last,
-            ReservationRoom.check_out > first,
-        )
-    ):
-        booked.update((type_id, day) for day in sold_nights(start, end))
-    held = rooms_held_by_reviews(tenant_id, days)
+    # OTA support previews and activates channels without access to the bookings.
+    with whole_hotel(tenant_id):
+        for block in db.session.scalars(
+            select(RoomBlock).where(
+                RoomBlock.tenant_id == tenant_id,
+                RoomBlock.start_date <= last,
+                RoomBlock.end_date > first,
+            )
+        ):
+            for day in sold_nights(block.start_date, block.end_date):
+                blocked[day].add(block.room_id)
+        for type_id, start, end in db.session.execute(
+            select(
+                ReservationRoom.room_type_id,
+                ReservationRoom.check_in,
+                ReservationRoom.check_out,
+            ).where(
+                ReservationRoom.tenant_id == tenant_id,
+                ReservationRoom.room_type_id.in_(type_ids),
+                ReservationRoom.active.is_(True),
+                ReservationRoom.check_in <= last,
+                ReservationRoom.check_out > first,
+            )
+        ):
+            booked.update((type_id, day) for day in sold_nights(start, end))
+        held = rooms_held_by_reviews(tenant_id, days)
     for mapping in mappings:
         remote_room = remote_rooms.get(mapping.remote_room_type_id)
         if not remote_room or _relationship(remote_room, "property") != connection.property_id:

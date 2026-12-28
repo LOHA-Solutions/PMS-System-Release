@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import re
+from contextlib import contextmanager
 from functools import wraps
 from urllib.parse import urlsplit
 
@@ -81,20 +82,53 @@ def set_context(
     from a user's global role. Reset every flag when switching scope.
     """
     db.session.flush()
-    db.session.execute(
-        text(
-            "SELECT set_config('app.user_id',:user,true), set_config('app.tenant_id',:tenant,true), "
-            "set_config('app.is_system',:system,true), set_config('app.is_service',:service,true), "
-            "set_config('app.channel_support',:channel_support,true)"
-        ),
+    apply_scope(
         {
             "user": user_id,
             "tenant": tenant_id,
             "system": "true" if is_system else "false",
             "service": "true" if is_service else "false",
             "channel_support": "true" if channel_support else "false",
-        },
+        }
     )
+
+
+def apply_scope(scope):
+    db.session.execute(
+        text(
+            "SELECT set_config('app.user_id',:user,true), set_config('app.tenant_id',:tenant,true), "
+            "set_config('app.is_system',:system,true), set_config('app.is_service',:service,true), "
+            "set_config('app.channel_support',:channel_support,true)"
+        ),
+        scope,
+    )
+
+
+@contextmanager
+def whole_hotel(tenant_id):
+    """Count within one hotel as its background worker does, then give the scope back.
+
+    OTA support may not read bookings or closed rooms, but free rooms depend on both.
+    Let only totals leave this block.
+    """
+    caller = dict(
+        db.session.execute(
+            text(
+                "SELECT coalesce(current_setting('app.user_id',true),'') AS \"user\", "
+                "coalesce(current_setting('app.tenant_id',true),'') AS tenant, "
+                "coalesce(current_setting('app.is_system',true),'') AS system, "
+                "coalesce(current_setting('app.is_service',true),'') AS service, "
+                "coalesce(current_setting('app.channel_support',true),'') AS channel_support"
+            )
+        )
+        .mappings()
+        .one()
+    )
+    apply_scope({**dict.fromkeys(caller, "false"), "user": "", "tenant": tenant_id})
+    try:
+        yield
+    finally:
+        apply_scope(caller)
 
 
 def check_origin():
