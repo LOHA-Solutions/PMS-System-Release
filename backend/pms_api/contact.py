@@ -124,7 +124,7 @@ def send_contact_mail(values, settings):
         # Provider errors can contain addresses, message bodies or credentials.
         current_app.logger.warning("contact_mail_failure error_type=%s", type(error).__name__)
         raise ApiError(
-            502,
+            503,
             "contact_send_failed",
             "Chưa xác nhận được việc gửi lời nhắn. Vui lòng liên hệ info@lohapms.com.",
         ) from None

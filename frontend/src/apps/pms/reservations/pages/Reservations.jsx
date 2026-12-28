@@ -157,7 +157,7 @@ export default function Reservations() {
             (!source || booking.source === source) &&
             (!needle ||
               fold(
-                `${booking.id} ${booking.guest} ${bookingRooms(booking).join(' ')} ${booking.phone || ''}`,
+                `${booking.id} ${booking.guest} ${bookingRooms(booking).join(' ')} ${booking.phone || ''} ${booking.pricingSnapshot?.channel?.uniqueId || ''} ${booking.pricingSnapshot?.channel?.otaCode || ''}`,
               ).includes(needle)),
         )
       : bookings

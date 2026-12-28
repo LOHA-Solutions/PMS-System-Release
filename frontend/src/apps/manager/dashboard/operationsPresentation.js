@@ -6,7 +6,8 @@ export function operationAge(seconds) {
 }
 
 export function workerState(worker) {
-  if (!worker?.required && !worker?.instances?.length) return 'Chưa cần chạy'
+  if (!worker?.required && !worker?.instances?.length)
+    return 'Chưa chạy (chỉ cần khi dùng tính năng này)'
   return (
     {
       ok: 'Đang phản hồi',

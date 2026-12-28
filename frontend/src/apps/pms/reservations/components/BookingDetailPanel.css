@@ -262,6 +262,41 @@
   font-size: 12px;
   line-height: 1.6;
 }
+.booking-detail-ota-prepaid {
+  margin: 0 0 16px;
+  padding: 12px;
+  border: 1px solid #e8d5b9;
+  border-radius: 8px;
+  background: #fffbf3;
+  font-size: 13px;
+  line-height: 1.6;
+}
+/* Only the payment tab puts a line of text right above the notice. */
+p + .booking-detail-ota-prepaid {
+  margin-top: 12px;
+}
+.booking-detail-ota {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+.booking-detail-ota dt,
+.booking-detail-ota-hint {
+  color: var(--text-secondary, #5a7084);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.booking-detail-ota dd {
+  margin: 0;
+  color: var(--text-primary, #122b44);
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.booking-detail-ota-hint {
+  margin: 12px 0 0;
+}
 .booking-detail-tabs {
   display: flex;
   gap: 24px;

@@ -9,9 +9,13 @@ export const channelJobStatuses = {
   failed: 'Cần kiểm tra',
 }
 
+const invalidRevision =
+  'Dữ liệu cập nhật đặt phòng chưa hợp lệ. Đối chiếu ngày lưu trú và thông tin đặt phòng trên Channex.'
+
 const errors = {
-  invalid_booking_revision:
-    'Dữ liệu cập nhật đặt phòng chưa hợp lệ. Đối chiếu ngày lưu trú và thông tin đặt phòng trên Channex.',
+  invalid_booking_revision: invalidRevision,
+  invalid_dates: invalidRevision,
+  invalid_amount: invalidRevision,
   invalid_booking_occupancy:
     'Số khách chưa hợp lệ hoặc vượt sức chứa. Đối chiếu số người lớn, trẻ em và sức chứa loại phòng.',
   channel_room_type_inactive:
@@ -23,11 +27,11 @@ const errors = {
   booking_amount_mismatch:
     'Tổng tiền chưa khớp với giá các đêm. Đối soát số tiền trên Channex trước khi xử lý lại.',
   unsupported_booking:
-    'Đặt phòng có cấu trúc chưa được hỗ trợ. Nhờ quản trị viên đối soát và xử lý.',
+    'Đặt phòng có cấu trúc LOHA chưa tự nhập được. Nhập booking PMS bằng tay theo thông tin trên kênh rồi đối soát.',
   unsupported_booking_currency:
-    'Tiền tệ đặt phòng chưa được hỗ trợ. Kiểm tra tiền tệ và tỷ giá trước khi xử lý lại.',
+    'LOHA chưa hỗ trợ tiền tệ của đặt phòng này. Nhập booking PMS theo tiền tệ khách sạn đã quy đổi rồi đối soát.',
   revision_order_conflict:
-    'Thứ tự cập nhật đặt phòng chưa rõ. Đối soát các thay đổi trên Channex trước khi xử lý lại.',
+    'Hai cập nhật OTA trùng thời điểm nên chưa rõ bản nào mới nhất. Kiểm tra trên kênh rồi đối soát với booking PMS.',
   channel_mapping_pause_pending:
     'Trạng thái đóng bán đã thay đổi. Tải lại kết nối để kiểm tra ghép nối.',
   credentials_unavailable:
@@ -56,6 +60,16 @@ const errors = {
     'Chưa xác minh được bản hủy với đặt phòng mới nhất trên Channex. Đối soát đúng khách sạn và trạng thái hủy trước khi thử lại; PMS chưa trả phòng hoặc xác nhận bản hủy.',
   booking_requires_review:
     'Đặt phòng đã có thay đổi hoặc giao dịch cần đối soát. Kiểm tra thủ công trước khi cập nhật.',
+  booking_refund_required:
+    'Tổng tiền mới trên OTA thấp hơn số khách sạn đã thu. Hoàn phần chênh lệch trong booking PMS rồi thử lại.',
+  booking_commission_missing:
+    'OTA đổi tổng tiền nhưng không gửi hoa hồng mới. Kiểm tra hoa hồng trên kênh rồi đối soát với booking PMS.',
+  booking_commission_unsupported:
+    'Hoa hồng OTA gửi về không hợp lệ hoặc lớn hơn tổng tiền. Kiểm tra trên kênh rồi đối soát với booking PMS.',
+  booking_mapping_ambiguous:
+    'Một gói giá Channex đang ghép với nhiều loại phòng PMS. Sửa ghép nối rồi thử lại.',
+  period_closed:
+    'Đặt phòng có đêm thuộc ngày đã chốt sổ nên LOHA không tự cập nhật. Nhập booking PMS từ ngày đang mở, hoặc ghi nhận khách không đến, rồi đối soát.',
   booking_unmapped:
     'Chưa ghép đúng loại phòng và gói giá của cập nhật. Kiểm tra ghép nối rồi thử lại.',
   room_unavailable:
@@ -66,17 +80,26 @@ const errors = {
   channel_rate_plan_unsupported:
     'Gói giá Channex chưa phù hợp. Kiểm tra kiểu giá theo phòng và tiền tệ.',
   channel_rate_invalid:
-    'Giá OTA phải lớn hơn 0 khi mở bán. Kiểm tra giá cơ bản và giá theo ngày, rồi thử lại; chưa gửi thay đổi giá hoặc tồn phòng.',
+    'Có loại phòng hoặc ngày chưa có giá lớn hơn 0 nên đang đóng bán trên OTA; giá và phòng trống còn lại đã gửi. Nhập giá cơ bản hoặc giá theo ngày, LOHA sẽ gửi lại.',
+  channel_rate_rejected:
+    'Channex từ chối giá của một số đêm nên OTA còn giữ giá cũ và LOHA chưa tăng phòng trống các đêm đó; phần còn lại đã gửi. Kiểm tra giá tối thiểu và tối đa của khách sạn trên Channex rồi gửi lại.',
+  channel_stock_rejected:
+    'Channex từ chối số phòng trống của một số đêm nên OTA còn giữ số cũ; phần còn lại đã gửi. Kiểm tra số phòng của loại phòng đó trên Channex rồi gửi lại.',
   channel_rate_unverified:
-    'Chưa xác minh được giá lưu tại Channex. Chưa gửi yêu cầu mở bán lại; kiểm tra giá và tồn phòng trên kênh trước khi thử lại.',
+    'Channex chưa trả về đúng giá vừa gửi nên LOHA chưa tăng phòng trống. Hệ thống tự gửi lại; nếu kéo dài, kiểm tra giá trên Channex.',
   channel_snapshot_changed:
-    'Giá hoặc tồn phòng đã thay đổi trong lúc gửi. Chưa gửi yêu cầu mở bán lại; tải lại và kiểm tra dữ liệu trên kênh trước khi gửi lần tiếp theo.',
+    'Giá hoặc trạng thái bán vừa được sửa trong lúc gửi. Hệ thống tự gửi lại theo số mới.',
   channel_inventory_unverified:
-    'Chưa xác minh được tồn phòng đóng tại Channex. Chưa gửi giá hoặc yêu cầu mở bán lại; kiểm tra giá và tồn phòng trên kênh trước khi thử lại.',
+    'Đã gửi phòng trống nhưng Channex chưa trả về đúng số vừa gửi. Hệ thống tự gửi lại; nếu kéo dài, đối chiếu phòng trống trên Channex.',
   channel_publish_interrupted:
-    'Tác vụ gửi bị gián đoạn; trạng thái giá và tồn phòng chưa xác định. Kiểm tra trực tiếp trên kênh trước khi gửi lại.',
+    'Lượt gửi trước bị gián đoạn. Hệ thống tự gửi lại đủ khoảng ngày của yêu cầu này.',
+  channel_job_interrupted: 'Lượt xử lý trước bị gián đoạn. Hệ thống tự thực hiện lại yêu cầu này.',
+  channel_internal_error:
+    'LOHA gặp lỗi khi xử lý yêu cầu này. Đặt phòng, giá và phòng trống được tự thử lại; nếu lỗi kéo dài, nhờ quản trị viên kiểm tra nhật ký hệ thống.',
+  channel_stock_settling:
+    'Channex đang tự điều chỉnh phòng trống cho đặt phòng OTA vừa đến. LOHA đã giảm các đêm cần giảm và sẽ so lại sau ít giây.',
   channel_bookings_pending:
-    'Chưa gửi yêu cầu mở bán lại vì còn cập nhật đặt phòng OTA chưa xử lý/cần đối soát. Xử lý booking, kiểm tra tồn trên kênh rồi thử lại tác vụ.',
+    'Còn đặt phòng OTA chưa tải xong hoặc chưa rõ ngày ở, nên LOHA chỉ giảm phòng trống, chưa tăng. Hệ thống tự gửi tiếp sau khi các đặt phòng đó được xử lý.',
   booking_financial_extras_unsupported:
     'Đặt phòng có thuế hoặc khoản thu chưa được hỗ trợ. Đối soát số tiền với Channex trước khi xử lý lại.',
   channel_inventory_inconsistent:
@@ -98,6 +121,20 @@ const errors = {
     'Cấu hình kết nối đã thay đổi. Tải lại, kiểm tra ghép nối và đối chiếu đặt phòng trước khi thử lại.',
   channel_actor_revoked:
     'Người tạo yêu cầu không còn quyền đồng bộ. Chủ khách sạn có thể gửi lại yêu cầu.',
+  channel_queue_full:
+    'Hàng đợi đồng bộ đang đầy. Hệ thống tự xử lý tiếp khi các yêu cầu trước hoàn tất.',
+  channel_database_conflict:
+    'Dữ liệu vừa được thao tác khác thay đổi trong lúc xử lý. Thử lại yêu cầu này.',
+  channel_job_changed:
+    'Yêu cầu này vừa được xử lý ở lượt khác. Tải lại lịch sử để xem kết quả mới nhất.',
+  channel_commit_required:
+    'LOHA chưa lưu đặt phòng này nên chưa xác nhận với Channex. Xử lý cập nhật đặt phòng trước rồi thử lại.',
+  channel_catalog_too_large:
+    'Khách sạn có quá nhiều loại phòng hoặc gói giá trên Channex. Nhờ quản trị viên kiểm tra.',
+  provider_response_too_large:
+    'Channex trả về quá nhiều dữ liệu trong một lần đọc. Nhờ quản trị viên kiểm tra.',
+  feature_disabled:
+    'Gói dịch vụ hiện tại chưa gồm đồng bộ OTA. Liên hệ quản trị viên để bật tính năng.',
   tenant_suspended: 'Khách sạn đang tạm ngưng. Liên hệ quản trị viên để tiếp tục đồng bộ.',
   subscription_inactive:
     'Gói dịch vụ chưa hoạt động hoặc đã hết hạn. Cần gia hạn để tiếp tục đồng bộ.',
@@ -107,6 +144,48 @@ export function channelErrorMessage(code) {
   return Object.hasOwn(errors, code)
     ? errors[code]
     : 'Yêu cầu chưa hoàn tất. Nhờ quản trị viên kiểm tra kết nối và dữ liệu tại Channex.'
+}
+
+const incidentEvents = {
+  sync_error: 'Lỗi đồng bộ lên kênh',
+  sync_warning: 'Cảnh báo từ kênh',
+  rate_error: 'Kênh từ chối giá',
+}
+
+const incidentTypes = {
+  general_error:
+    'Kênh báo lỗi chung khi nhận dữ liệu. Mở nhật ký kênh trên Channex để xem chi tiết.',
+  disconnect_channel:
+    'Kênh đã ngắt khỏi Channex: giá, phòng trống và đặt phòng không còn trao đổi. Kết nối lại rồi đối chiếu các đặt phòng mới.',
+  disconnect_listing:
+    'Một chỗ nghỉ trên Airbnb đã ngắt khỏi kênh. Kết nối lại chỗ nghỉ để tiếp tục đồng bộ.',
+  deactivate_channel:
+    'Kênh vừa bị tắt nên không còn nhận giá và phòng trống từ LOHA. Bật lại kênh khi muốn tiếp tục bán.',
+  channel_removal_warning:
+    'Channex sắp tự xóa kênh này vì đang tắt. Bật lại kênh trước ngày xóa nếu vẫn dùng.',
+  property_removal_warning:
+    'Channex sắp tự xóa khách sạn này vì không còn kênh nào đang bật. Bật một kênh hoặc báo quản trị viên trước ngày xóa.',
+  local_cancelled_requires_provider_confirmation:
+    'Booking OTA đã hủy trong PMS nhưng OTA chưa biết. Hủy cả trên trang quản trị của OTA; LOHA không tự báo cho kênh.',
+  local_no_show_requires_provider_confirmation:
+    'Booking OTA đã ghi khách không đến trong PMS nhưng OTA chưa biết. Báo khách không đến trên trang quản trị của OTA trong thời hạn của kênh.',
+  local_stay_change_requires_provider_confirmation:
+    'Booking OTA đã đổi ngày hoặc phòng trong PMS nhưng OTA chưa biết. Cập nhật thay đổi trên trang quản trị của OTA nếu cần.',
+  reviewed_booking_imported_check_duplicate:
+    'OTA gửi bản cập nhật mới nên LOHA đã tự nhập booking này và đóng mục chờ đối soát. Nếu khách sạn đã nhập tay booking đó trước, hãy hủy một trong hai để không giữ trùng phòng.',
+}
+
+export function channelIncidentEvent(row) {
+  return Object.hasOwn(incidentEvents, row.eventCode)
+    ? incidentEvents[row.eventCode]
+    : row.eventCode
+}
+
+// Channex may add new error types; show an unknown one as received.
+export function channelIncidentMessage(row) {
+  return Object.hasOwn(incidentTypes, row.errorType)
+    ? incidentTypes[row.errorType]
+    : row.errorType || 'Kiểm tra thông báo trên Channex/OTA'
 }
 
 export function bookingReviewStay(details) {

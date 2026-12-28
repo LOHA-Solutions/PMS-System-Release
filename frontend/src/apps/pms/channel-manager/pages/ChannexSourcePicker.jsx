@@ -120,7 +120,9 @@ function PropertyChoice({ account, pms, disabled, onConnect }) {
                 <option key={row.id} value={row.id} disabled={Boolean(linkedElsewhere(row))}>
                   {row.name}
                   {row.city ? ` · ${row.city}` : ''}
-                  {linkedElsewhere(row) ? ` · Đã liên kết ${row.linkedHotel.name}` : ''}
+                  {linkedElsewhere(row)
+                    ? ' · ' + labelUi(`Đã liên kết ${row.linkedHotel.name}`)
+                    : ''}
                 </option>
               ))}
             </select>
@@ -136,8 +138,8 @@ function PropertyChoice({ account, pms, disabled, onConnect }) {
           )}
           {created && (
             <p role="status">
-              {labelUi('Đã tạo')} <strong>{created.name}</strong> trên{' '}
-              {environmentLabel(account.environment)}. Bấm{' '}
+              {labelUi('Đã tạo')} <strong>{created.name}</strong> (
+              {environmentLabel(account.environment)}). {labelUi('Bấm')}{' '}
               <strong>{labelUi('Liên kết & bật đồng bộ')}</strong>{' '}
               {labelUi('để kết nối với khách sạn PMS.')}
             </p>
@@ -153,7 +155,8 @@ function PropertyChoice({ account, pms, disabled, onConnect }) {
           {property && (
             <p>
               {labelUi('Sẽ liên kết')} <strong>{property.name}</strong> (
-              {environmentLabel(account.environment)}) với <strong>{pms.tenant?.name}</strong>.
+              {environmentLabel(account.environment)}) {labelUi('với')}{' '}
+              <strong>{pms.tenant?.name}</strong>.
               {property.currency !== (pms.settings.currency || 'VND') &&
                 ' ' +
                   labelUi(

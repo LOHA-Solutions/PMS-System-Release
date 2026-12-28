@@ -58,7 +58,7 @@ export default function AriPreview({ pms, range, connection, mappings, disabled,
           {preview.data.inventoryHeld && (
             <p className="ota-notice ota-notice--info" role="status">
               {labelUi(
-                'Còn cập nhật đặt phòng OTA chưa xử lý hoặc cần đối soát. Các lượt đồng bộ giữ đóng bán cho đến khi dữ liệu được xác minh.',
+                'Còn đặt phòng OTA chưa xử lý hoặc cần đối soát. LOHA đã trừ số phòng các đặt phòng này giữ; phòng trống gửi đi có thể thấp hơn cho đến khi xử lý xong.',
               )}
             </p>
           )}

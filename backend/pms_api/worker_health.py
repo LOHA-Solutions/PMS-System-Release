@@ -111,7 +111,8 @@ def operations_status():
         )
         workers[kind] = {
             "status": status,
-            "required": bool(required),
+            # A worker that has reported before must keep reporting.
+            "required": bool(required or rows),
             "uncoveredTenantCount": missing,
             "instances": instances,
         }

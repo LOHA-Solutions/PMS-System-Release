@@ -280,7 +280,9 @@ class RemoteInventoryView(CommonMethodView):
             }
             availability_raw = client._request("GET", "/availability", query=filters).get("data")
             rates_raw = client._request(
-                "GET", "/restrictions", query={**filters, "filter[restrictions]": "rate,stop_sell"}
+                "GET",
+                "/restrictions",
+                query={**filters, "filter[restrictions]": "rate,stop_sell,stop_sell_manual"},
             ).get("data")
             availability, rates = {}, {}
             for identifier, bucket in point_maps(availability_raw, rooms, set(dates)):
@@ -289,7 +291,7 @@ class RemoteInventoryView(CommonMethodView):
                     and (
                         isinstance(value, bool)
                         or not isinstance(value, int)
-                        or not 0 <= value <= 1000000
+                        or abs(value) > 1000000  # below zero when oversold
                     )
                     for value in bucket.values()
                 ):
@@ -298,14 +300,15 @@ class RemoteInventoryView(CommonMethodView):
             for identifier, bucket in point_maps(rates_raw, plans, set(dates)):
                 rates[identifier] = {}
                 for day, point in bucket.items():
-                    if not isinstance(point, dict) or (
-                        point.get("stop_sell") is not None
-                        and not isinstance(point["stop_sell"], bool)
-                    ):
+                    if not isinstance(point, dict):
+                        raise ProviderError("provider_invalid_response")
+                    # stop_sell alone is also true for every night without stock.
+                    stop_sell = point.get("stop_sell_manual", point.get("stop_sell"))
+                    if stop_sell is not None and not isinstance(stop_sell, bool):
                         raise ProviderError("provider_invalid_response")
                     rates[identifier][day] = {
                         "rate": provider_money(point.get("rate")),
-                        "stopSell": point.get("stop_sell"),
+                        "stopSell": stop_sell,
                     }
             return {
                 "start": start.isoformat(),

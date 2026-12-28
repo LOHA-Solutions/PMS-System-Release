@@ -383,6 +383,7 @@ export function InventoryView({ account, property }) {
   const dates = query.data?.dates || [],
     availability = query.data?.availability || [],
     rates = query.data?.rates || []
+  const roomNames = Object.fromEntries(availability.map((room) => [room.roomTypeId, room.name]))
   function applyRange(event) {
     event.preventDefault()
     const error = inventoryDateError(draft.start, draft.end)
@@ -485,7 +486,9 @@ export function InventoryView({ account, property }) {
                   <tr key={plan.ratePlanId}>
                     <th scope="row">
                       {plan.name}
-                      <small>{plan.currency || '—'}</small>
+                      <small>
+                        {[roomNames[plan.roomTypeId], plan.currency].filter(Boolean).join(' · ')}
+                      </small>
                     </th>
                     {dates.map((date) => {
                       const value = plan.values?.[date]

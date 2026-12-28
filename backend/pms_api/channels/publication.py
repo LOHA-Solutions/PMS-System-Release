@@ -1,20 +1,31 @@
-"""Serialize publishers while releasing the hotel mutation lock during ARI I/O."""
+"""Serialize publishers while releasing the hotel mutation lock during ARI I/O.
 
+Only differences are sent. Channex already holds the previous state, so stock is
+lowered first, prices are stored and read back, and stock rises last; a night that
+did not change is never closed or resent.
+"""
+
+from collections import Counter, defaultdict
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
+from time import sleep
 
 from flask import current_app, g
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from ..core_models import User
 from ..extensions import db
-from ..security import set_context
+from ..pricing.engine import business_date
+from ..security import ApiError, set_context
 from ..subscriptions import lock_tenant
-from .client import ProviderError
+from .client import DATE_FIELDS, ProviderError
 from .models import ChannelConnection, ChannelJob
+
+READ_DAYS = 200  # keeps every read below the client's response limit
+CONFIRM_PAUSES = (0.5, 1, 2, 4)  # Channex queues accepted updates before storing them
+CALENDAR_NIGHTS = 100  # the shortest calendar a Channex property can have
 
 
 @contextmanager
@@ -37,43 +48,87 @@ def publisher_lock(tenant_id):
                     current_app.logger.warning("channel_publisher_unlock_unavailable")
 
 
-def recover_publications(tenant_id):
+def recover_jobs(tenant_id):
     """Owning the publisher lock proves any committed processing claim is abandoned."""
-    from .service import utcnow
+    from .service import ARI_KINDS, WAITING_ERRORS, attempts_left, backoff, utcnow
 
     set_context(tenant_id=tenant_id)
     lock_tenant(tenant_id)
     stranded = list(
         db.session.scalars(
             select(ChannelJob).where(
-                ChannelJob.tenant_id == tenant_id,
-                ChannelJob.kind.in_(["push_ari", "load_bookings"]),
-                ChannelJob.status == "processing",
+                ChannelJob.tenant_id == tenant_id, ChannelJob.status == "processing"
             )
         )
     )
     for job in stranded:
-        loading = job.kind == "load_bookings"
-        job.error_code = "channel_load_interrupted" if loading else "channel_publish_interrupted"
-        job.status = "failed" if loading or job.attempts >= 5 else "queued"
-        job.completed_at = utcnow() if job.status == "failed" else None
+        if job.error_code in WAITING_ERRORS:
+            job.attempts = 1
+        # The request to resend old bookings may have reached the OTA; only a person repeats it.
+        again = job.kind != "load_bookings" and attempts_left(job)
+        job.error_code = (
+            "channel_load_interrupted"
+            if job.kind == "load_bookings"
+            else "channel_publish_interrupted"
+            if job.kind in ARI_KINDS
+            else "channel_job_interrupted"
+        )
+        job.status = "queued" if again else "failed"
+        job.completed_at = None if again else utcnow()
+        if job.attempts > 1:  # one restart is normal; a job that stops every worker must wait
+            job.available_at = utcnow() + backoff(job.attempts - 1)
     if stranded:
         db.session.commit()
     else:
         db.session.rollback()
 
 
-def target_identity(connection):
+def remote_identity(connection):
     return (
         connection.environment,
         connection.property_id,
         connection.credential_ref,
         connection.secrets_ciphertext,
+    )
+
+
+def target_identity(connection):
+    return (
+        *remote_identity(connection),
         connection.actor_id,
         connection.verified_at,
         connection.inventory_revision,
         connection.inventory_reconciled_at,
     )
+
+
+def release(tenant_id, job, connection, identity=target_identity):
+    """Commit a claimed job so the hotel can keep working during network calls.
+
+    Returns the way back: it locks the hotel again and gives the job and connection,
+    which must still be the ones the network calls were made for.
+    """
+    from .service import authorize_actor
+
+    job_id, actor_id, kind, attempt = job.id, job.actor_id, job.kind, job.attempts
+    expected = identity(connection)
+    db.session.commit()
+
+    def lock_again():
+        set_context(tenant_id=tenant_id)
+        g.tenant = lock_tenant(tenant_id)
+        authorize_actor(tenant_id, actor_id, operation=kind)
+        current = db.session.scalar(
+            select(ChannelConnection).where(ChannelConnection.tenant_id == tenant_id)
+        )
+        if not current or not current.active or identity(current) != expected:
+            raise ProviderError("channel_configuration_changed", retryable=True)
+        claimed = db.session.get(ChannelJob, job_id)
+        if claimed.status != "processing" or claimed.attempts != attempt:
+            raise ProviderError("channel_job_changed")
+        return claimed, current
+
+    return lock_again
 
 
 class CachedCatalog:
@@ -84,115 +139,234 @@ class CachedCatalog:
         return self.values[resource]
 
 
-def stage_ari(client, availability, restrictions):
-    # Close room inventory first: derived plans need not inherit parent stop-sell.
-    client.push_availability([{**row, "availability": 0} for row in availability])
-    dates = [row["date"] for row in restrictions]
-    closed = client.availability(restrictions[0]["property_id"], min(dates), max(dates))
-    for row in availability:
-        room = closed.get(row["room_type_id"], {}) if isinstance(closed, dict) else {}
-        count = room.get(row["date"]) if isinstance(room, dict) else None
-        if type(count) is not int or count != 0:
-            raise ProviderError("channel_inventory_unverified", retryable=True)
-    client.push_restrictions(restrictions)
-    stored = client.restrictions(restrictions[0]["property_id"], min(dates), max(dates))
-    for expected in restrictions:
-        plan = stored.get(expected["rate_plan_id"], {}) if isinstance(stored, dict) else {}
-        actual = plan.get(expected["date"], {}) if isinstance(plan, dict) else {}
-        try:
-            verified = (
-                isinstance(actual, dict)
-                and actual.get("stop_sell") is expected["stop_sell"]
-                and (
-                    "rate" not in expected
-                    or (
-                        not isinstance(actual.get("rate"), bool)
-                        and Decimal(str(actual.get("rate"))).is_finite()
-                        and Decimal(str(actual.get("rate"))) == Decimal(expected["rate"])
-                    )
-                )
-            )
-        except InvalidOperation, ValueError, TypeError:
-            verified = False
-        if not verified:
-            raise ProviderError("channel_rate_unverified", retryable=True)
+def date_ranges(rows, key):
+    """Join equal consecutive nights; both ends of a Channex range are included."""
+    ranges = []
+    for row in sorted(rows, key=lambda row: (row[key], row["date"])):
+        values = {name: value for name, value in row.items() if name != "date"}
+        day = date.fromisoformat(row["date"])
+        if ranges and ranges[-1][0] == values and ranges[-1][2] + timedelta(days=1) == day:
+            ranges[-1][2] = day
+        else:
+            ranges.append([values, day, day])
+    return [
+        {**values, "date_from": first.isoformat(), "date_to": last.isoformat()}
+        for values, first, last in ranges
+    ]
+
+
+def read_nights(read, property_id, rows):
+    """{Channex id: {night: value}} for the nights in rows, read in bounded windows."""
+    stored, days = defaultdict(dict), sorted({row["date"] for row in rows})
+    while days:
+        limit = (date.fromisoformat(days[0]) + timedelta(days=READ_DAYS)).isoformat()
+        window = [day for day in days if day < limit]
+        for identifier, nights in read(property_id, window[0], window[-1]).items():
+            if isinstance(nights, dict):
+                stored[identifier].update(nights)
+        days = days[len(window) :]
+    return stored
+
+
+def on_calendar(stored, key, rows, tonight):
+    """Drop the nights Channex does not keep; it lists all others, even without data.
+
+    A property keeps 100 to 730 nights and starts a new date at 02:00 local time, so the
+    last night of our horizon is missing after midnight and nothing can be sold for it.
+    https://docs.channex.io/api-v.1-documentation/hotels-collection
+    """
+    far = (tonight + timedelta(days=CALENDAR_NIGHTS)).isoformat()
+    return [
+        row
+        for row in rows
+        if row["date"] in stored[row[key]] or tonight.isoformat() < row["date"] < far
+    ]
+
+
+def stored_stock(stored, row):
+    count = stored[row["room_type_id"]].get(row["date"])
+    return count if type(count) is int else None
+
+
+def same_stock(stored, row):
+    return stored_stock(stored, row) == row["availability"]
+
+
+def lowered_stock(stored, row):
+    """Channex may count the same sale itself; the next publication corrects the difference."""
+    count = stored_stock(stored, row)
+    return count is not None and count <= row["availability"]
+
+
+def same_rate(stored, row):
+    night = stored[row["rate_plan_id"]].get(row["date"])
+    if not isinstance(night, dict):
+        return False
+    # A night without stock always reports stop_sell=true, whatever was sent.
+    if night.get("stop_sell_manual", night.get("stop_sell")) is not row["stop_sell"]:
+        return False
+    if "rate" not in row:
+        return True
+    try:
+        rate = night.get("rate")
+        return not isinstance(rate, bool) and Decimal(str(rate)) == Decimal(row["rate"])
+    except InvalidOperation:
+        return False
+
+
+def confirm(read, property_id, rows, same, error_code, refused):
+    """Wait until Channex stored the rows; return the nights it refused to change."""
+    for pause in (*CONFIRM_PAUSES, None):
+        stored = read_nights(read, property_id, rows)
+        missing = [row for row in rows if not same(stored, row)]
+        if not missing:
+            return []
+        if pause is not None:
+            sleep(pause)
+    if not refused - DATE_FIELDS:  # a date is only refused while the calendar moves on
+        raise ProviderError(error_code, retryable=True)
+    return missing
 
 
 def publish_ari(tenant_id, job, connection, client):
+    """Return the locked job and connection plus the posts used on the busiest endpoint."""
     from .onboarding import require_reconciled
     from .service import (
+        WAITING_ERRORS,
         ari_snapshot,
-        authorize_actor,
-        booking_inventory_hold,
-        prepare_publication,
+        bookings_pending,
+        publication_days,
+        queue_offered,
+        record_publication,
+        stock_settling,
         utcnow,
     )
 
     require_reconciled(connection)
-    job_id, actor_id = job.id, job.actor_id
-    identity, property_id, details = (
-        target_identity(connection),
-        connection.property_id,
-        dict(job.payload),
-    )
+    actor_id, property_id, details = job.actor_id, connection.property_id, dict(job.payload)
+    if not publication_days(details):
+        return job, connection, 0  # Queued before midnight for a night that has passed.
+    # A manual request, or a retry after an uncertain result, sends every night again.
+    uncertain = job.attempts > 0 and job.error_code not in WAITING_ERRORS
+    resend = bool(details.get("full")) or uncertain
     job.status, job.attempts = "processing", job.attempts + 1
-    attempt = job.attempts
     # Reserve pacing before releasing the lock, including process/DB failures.
     connection.ari_available_at = utcnow() + timedelta(seconds=60)
-    db.session.commit()
-
+    lock_again = release(tenant_id, job, connection)
     catalogs = CachedCatalog(
         {
             resource: client.catalog(resource, property_id)
             for resource in ("room_types", "rate_plans")
         }
     )
-
-    set_context(tenant_id=tenant_id)
-    g.tenant = lock_tenant(tenant_id)
-    authorize_actor(tenant_id, actor_id)
-    connection = db.session.scalar(
-        select(ChannelConnection).where(ChannelConnection.tenant_id == tenant_id)
-    )
-    if not connection or not connection.active or target_identity(connection) != identity:
-        raise ProviderError("channel_configuration_changed", retryable=True)
-    job = db.session.get(ChannelJob, job_id)
-    if job.status != "processing" or job.attempts != attempt:
-        raise ProviderError("channel_job_changed")
-    availability, restrictions = ari_snapshot(tenant_id, connection, catalogs, details)
-    prepare_publication(tenant_id, job, connection, catalogs, validate=False)
+    job, connection = lock_again()
+    planned = ari_snapshot(tenant_id, connection, catalogs, details)
+    tonight = business_date(g.tenant)
+    record_publication(tenant_id, details)
     connection.ari_available_at = utcnow() + timedelta(seconds=60)
     db.session.commit()
 
-    stage_ari(client, availability, restrictions)
-    catalogs = CachedCatalog(
-        {
-            resource: client.catalog(resource, property_id)
-            for resource in ("room_types", "rate_plans")
-        }
-    )
+    posts, sent, refused_stock, old_prices = Counter(), {}, set(), set()
 
-    set_context(tenant_id=tenant_id)
-    g.tenant = lock_tenant(tenant_id)
-    authorize_actor(tenant_id, actor_id)
-    connection = db.session.scalar(
-        select(ChannelConnection).where(ChannelConnection.tenant_id == tenant_id)
-    )
-    job = db.session.get(ChannelJob, job_id)
-    if (
-        not connection
-        or not connection.active
-        or target_identity(connection) != identity
-        or job.status != "processing"
-        or job.attempts != attempt
-    ):
-        raise ProviderError("channel_configuration_changed", retryable=True)
-    if ari_snapshot(tenant_id, connection, catalogs, details) != (availability, restrictions):
+    def push_stock(rows):
+        refused_stock.update(client.push_availability(date_ranges(rows, "room_type_id")))
+        posts["availability"] += 1
+        sent.update({(row["room_type_id"], row["date"]): row for row in rows})
+
+    began = utcnow()
+    stock = read_nights(client.availability, property_id, planned.availability)
+    rates = read_nights(client.restrictions, property_id, planned.restrictions)
+    lower = [
+        row
+        for row in planned.availability
+        if (count := stored_stock(stock, row)) is not None and count > row["availability"]
+    ]
+    if lower:
+        push_stock(lower)
+    changed = [
+        row
+        for row in on_calendar(rates, "rate_plan_id", planned.restrictions, tonight)
+        if resend or not same_rate(rates, row)
+    ]
+    if changed:
+        refused = client.push_restrictions(date_ranges(changed, "rate_plan_id"))
+        posts["restrictions"] += 1
+        # Never raise stock on a night whose price or stop-sell is not stored yet.
+        old_prices = {
+            (row["rate_plan_id"], row["date"])
+            for row in confirm(
+                client.restrictions,
+                property_id,
+                changed,
+                same_rate,
+                "channel_rate_unverified",
+                refused,
+            )
+        }
+    # Channex lowers its own stock for an OTA sale; without knowing every sale, raising it
+    # again would sell the same room twice.
+    try:
+        offered = client.feed(property_id)
+    except ProviderError:
+        offered = None
+
+    job, connection = lock_again()
+    current = ari_snapshot(tenant_id, connection, catalogs, details)
+    if current.restrictions != planned.restrictions:
         raise ProviderError("channel_snapshot_changed", retryable=True)
-    if db.session.scalar(select(booking_inventory_hold(tenant_id))):
+    for (room_type_id, day), row in sent.items():
+        stock[room_type_id][day] = row["availability"]
+    remaining = [
+        row
+        for row in on_calendar(stock, "room_type_id", current.availability, tonight)
+        if resend or not same_stock(stock, row)
+    ]
+    if offered:
+        try:
+            queue_offered(tenant_id, actor_id, offered)
+        except ApiError as error:
+            if error.code != "channel_queue_full":
+                raise
+    # Right after an OTA booking, Channex would add its own change to what is sent now.
+    settling = stock_settling(tenant_id, began)
+    pending = settling or offered is None or bookings_pending(tenant_id, offered)
+    frozen = {
+        (room["room_type_id"], room["date"])
+        for room, rate in zip(current.availability, current.restrictions)
+        if (rate["rate_plan_id"], rate["date"]) in old_prices
+    }
+
+    def withhold(row):
+        count = stored_stock(stock, row)
+        if count is None or count < row["availability"]:
+            return pending or (row["room_type_id"], row["date"]) in frozen
+        # An unknown sale may have lowered this night since it was read.
+        return pending and count == row["availability"]
+
+    withheld = {(row["room_type_id"], row["date"]) for row in remaining if withhold(row)}
+    remaining = [row for row in remaining if (row["room_type_id"], row["date"]) not in withheld]
+    if remaining:
+        # Keep the mutation lock for the final update so a booking cannot overtake it.
+        push_stock(remaining)
+    db.session.commit()
+    # The next publication compares with what it reads; leave nothing in flight.
+    unsent = sent and confirm(
+        client.availability,
+        property_id,
+        list(sent.values()),
+        lowered_stock if settling else same_stock,
+        "channel_inventory_unverified",
+        refused_stock,
+    )
+    if settling:
+        raise ProviderError("channel_stock_settling", retryable=True)
+    job, connection = lock_again()
+    if pending and withheld:
         raise ProviderError("channel_bookings_pending", retryable=True)
-    # Keep the mutation lock for the final open so a booking cannot overtake it.
-    if any(row["availability"] > 0 for row in availability):
-        client.push_availability(availability)
-    g.user = db.session.get(User, actor_id)
-    return job, connection
+    if unsent or old_prices:
+        # Nights that were only stored too slowly get through the second time.
+        refusal = "channel_stock_rejected" if unsent else "channel_rate_rejected"
+        raise ProviderError(refusal, retryable=job.error_code != refusal)
+    if current.unpriced:
+        raise ProviderError("channel_rate_invalid")
+    return job, connection, max(posts.values(), default=0)

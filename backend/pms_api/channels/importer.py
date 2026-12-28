@@ -1,20 +1,24 @@
 """Normalize an authoritative provider revision, then use canonical stay locks.
 
 Mapped stays preserve room prices and split documented taxes/services exactly.
-Ambiguous financials and changes to operational/settled stays remain unacked for
-explicit operator reconciliation. Card guarantees and prepaid OTA flags are
-never stored as local payments.
+Later revisions post only the difference on the append-only folio. Ambiguous
+financials and changes to operational/settled stays remain unacked for explicit
+operator reconciliation. Card guarantees and prepaid OTA flags are never stored
+as local payments.
 """
 
+import re
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import delete, or_, select
+from flask import g
+from sqlalchemy import delete, func, or_, select
 
 from ..bookings.models import (
+    BookingNote,
     Charge,
     Guest,
-    Payment,
     Reservation,
     ReservationGuest,
     ReservationNight,
@@ -26,17 +30,32 @@ from ..bookings.routes import (
     inventory,
     money_value,
     stay_dates,
+    totals,
 )
 from ..catalog.models import Master, PhysicalRoom, RoomBlock, RoomType
 from ..catalog.routes import lock_inventory
-from ..core_models import utcnow
+from ..core_models import uid, utcnow
 from ..currencies import is_hotel_currency
 from ..extensions import db
 from ..pricing.engine import allocate_discount, snapshot_money
 from ..security import ApiError, audit
 from ..subscriptions import lock_tenant
 from .client import ProviderError, remote_id
-from .models import ChannelBooking, ChannelBookingReview, ChannelMapping, ChannelRevision
+from .models import (
+    ChannelBooking,
+    ChannelBookingReview,
+    ChannelMapping,
+    ChannelReviewResolution,
+    ChannelRevision,
+)
+
+# Channex sends its own channel codes; hotels name booking sources as guests know them.
+CHANNEL_NAMES = {
+    "airbnb": "Airbnb",
+    "bookingcom": "Booking.com",
+    "ctrip": "Trip.com",
+    "tripcom": "Trip.com",
+}
 
 
 def invalid(code="unsupported_booking"):
@@ -60,6 +79,32 @@ def text(value, length, *, required=False):
     ):
         invalid("invalid_booking_revision")
     return value.strip()
+
+
+def contact(value, length):
+    """Optional guest data never blocks a booking; Channex returns *** once it is ACKed."""
+    if not isinstance(value, str) or not value.strip("* \t\r\n"):
+        return ""
+    return " ".join("".join(c if c.isprintable() else " " for c in value).split())[:length].strip()
+
+
+def channel_name(name):
+    return CHANNEL_NAMES.get(re.sub(r"[\W_]", "", name).casefold(), name)
+
+
+def guest_details(raw):
+    customer = raw.get("customer") if isinstance(raw.get("customer"), dict) else {}
+    names = [contact(customer.get(key), 160) for key in ("name", "surname")]
+    arrival = raw.get("arrival_hour")
+    return {
+        "name": " ".join(filter(None, names))[:160].strip(),
+        "phone": contact(customer.get("phone"), 40),
+        "email": contact(customer.get("mail"), 254),
+        "notes": contact(raw.get("notes"), 1800),
+        "arrivalHour": arrival
+        if isinstance(arrival, str) and re.fullmatch(r"\d{2}:\d{2}", arrival)
+        else None,
+    }
 
 
 def revision_identity(entity, property_id):
@@ -93,7 +138,7 @@ def revision_identity(entity, property_id):
 
 
 def financial_lines(items, kind):
-    """Provider total_price is authoritative; included room taxes are split, not added twice."""
+    """Provider total_price is authoritative; included lines are split, not added twice."""
     if items is None:
         items = []
     if not isinstance(items, list) or len(items) > 100:
@@ -114,18 +159,25 @@ def financial_lines(items, kind):
                 "kind": kind,
                 "description": description,
                 "amount": amount,
-                "included": item["is_inclusive"] if kind == "tax" else False,
+                "included": item.get("is_inclusive") is True,
             }
         )
     return lines
+
+
+def active_rooms(rooms):
+    """A booking keeps listing rooms the guest cancelled; they are no longer sold."""
+    return [
+        room
+        for room in (rooms if isinstance(rooms, list) else [])
+        if not isinstance(room, dict) or room.get("is_cancelled") is not True
+    ]
 
 
 def normalize(entity, property_id):
     result = revision_identity(entity, property_id)
     raw = entity["attributes"]
     if result["status"] == "cancelled":
-        if raw.get("services"):
-            invalid("booking_financial_extras_unsupported")
         return result
     start, end = stay_dates(raw.get("arrival_date"), raw.get("departure_date"))
     if not is_hotel_currency(raw.get("currency")):
@@ -133,8 +185,8 @@ def normalize(entity, property_id):
     # Channex documents room taxes; undocumented booking-level/withheld totals need reconciliation.
     if raw.get("taxes") or raw.get("collected_taxes"):
         invalid("booking_financial_extras_unsupported")
-    rooms = raw.get("rooms")
-    if not isinstance(rooms, list) or not 1 <= len(rooms) <= 20:
+    rooms = active_rooms(raw.get("rooms"))
+    if not 1 <= len(rooms) <= 20:
         invalid()
     nights = {(start + timedelta(days=i)).isoformat() for i in range((end - start).days)}
     parsed = []
@@ -148,6 +200,8 @@ def normalize(entity, property_id):
             or room.get("checkout_date") != end.isoformat()
         ):
             invalid()
+        if room.get("room_type_id") is None or room.get("rate_plan_id") is None:
+            invalid("booking_unmapped")
         prices = room.get("days")
         if not isinstance(prices, dict) or set(prices) != nights:
             invalid("booking_rates_incomplete")
@@ -157,7 +211,10 @@ def normalize(entity, property_id):
         room_extras = financial_lines(room.get("taxes"), "tax") + financial_lines(
             room.get("services"), "service"
         )
-        included = sum((line["amount"] for line in room_extras if line["included"]), Decimal(0))
+        included = sum(
+            (line["amount"] for line in room_extras if line["kind"] == "tax" and line["included"]),
+            Decimal(0),
+        )
         if included > sum(prices.values(), Decimal(0)):
             invalid("booking_amount_mismatch")
         original_prices = dict(prices)
@@ -171,8 +228,8 @@ def normalize(entity, property_id):
             for k in ("adults", "children", "infants")
         ):
             invalid("invalid_booking_occupancy")
-        count = sum(occupancy[k] for k in ("adults", "children", "infants"))
-        if count < 1:
+        guests = {k: occupancy[k] for k in ("adults", "children", "infants")}
+        if not any(guests.values()):
             invalid("invalid_booking_occupancy")
         parsed.append(
             {
@@ -180,32 +237,31 @@ def normalize(entity, property_id):
                 "rateId": identifier(room.get("rate_plan_id")),
                 "prices": prices,
                 "providerPrices": original_prices,
-                "occupancy": count,
+                "occupancy": guests,
             }
         )
     amount = money_value(raw.get("amount"), allow_zero=True)
-    if (
-        sum((sum(r["prices"].values(), Decimal(0)) for r in parsed), Decimal(0))
-        + sum((line["amount"] for line in extras), Decimal(0))
-        != amount
-    ):
-        invalid("booking_amount_mismatch")
+    nightly = [(room["prices"], day) for room in parsed for day in room["prices"]]
+    lodging = sum((prices[day] for prices, day in nightly), Decimal(0))
+    total = lodging + sum((line["amount"] for line in extras), Decimal(0))
+    bundled = sum(
+        (line["amount"] for line in extras if line["kind"] == "service" and line["included"]),
+        Decimal(0),
+    )
+    if total != amount:
+        if total - bundled != amount or bundled > lodging:
+            invalid("booking_amount_mismatch")
+        # The room price already contains these services, such as breakfast.
+        reduced = allocate_discount([prices[day] for prices, day in nightly], bundled)
+        for (prices, day), price in zip(nightly, reduced):
+            prices[day] = price
     commission = raw.get("ota_commission")
     if commission is not None:
         try:
             commission = money_value(commission, allow_zero=True, limit=amount)
         except ApiError:
             invalid("booking_commission_unsupported")
-    customer = raw.get("customer")
-    if not isinstance(customer, dict):
-        invalid("invalid_booking_revision")
-    name = text(
-        " ".join(
-            filter(None, [text(customer.get("name"), 160), text(customer.get("surname"), 160)])
-        ),
-        160,
-        required=True,
-    )
+    guest = guest_details(raw)
     payment_collect = raw.get("payment_collect")
     if payment_collect is not None and (
         not isinstance(payment_collect, str) or payment_collect not in {"property", "ota"}
@@ -218,10 +274,14 @@ def normalize(entity, property_id):
         extras=extras,
         amount=amount,
         currency=raw["currency"],
-        name=name,
-        phone=text(customer.get("phone"), 40),
-        email=text(customer.get("mail"), 254),
-        source=text(raw.get("ota_name"), 160, required=True),
+        name=guest["name"],
+        phone=guest["phone"],
+        email=guest["email"],
+        notes=guest["notes"],
+        arrivalHour=guest["arrivalHour"],
+        otaCode=contact(raw.get("ota_reservation_code"), 160),
+        uniqueId=contact(raw.get("unique_id"), 160),
+        source=channel_name(text(raw.get("ota_name"), 160, required=True)),
         paymentCollect=payment_collect,
         otaCommission=commission,
     )
@@ -247,6 +307,7 @@ def review_details(entity):
             ("otaCommission", "ota_commission", 48),
         )
     }
+    details["source"] = channel_name(details["source"] or "") or None
     details["hasTaxes"] = bool(raw.get("taxes"))
     details["hasCollectedTaxes"] = bool(raw.get("collected_taxes"))
     details["paymentCollect"] = value(raw.get("payment_collect"), 20)
@@ -272,8 +333,7 @@ def review_details(entity):
     details["taxes"] = extras(raw.get("taxes"))
     details["collectedTaxes"] = extras(raw.get("collected_taxes"))
     details["rooms"] = []
-    raw_rooms = raw.get("rooms")
-    for room in raw_rooms[:20] if isinstance(raw_rooms, list) else []:
+    for room in active_rooms(raw.get("rooms"))[:200]:
         if not isinstance(room, dict):
             continue
         occupancy = room.get("occupancy")
@@ -306,9 +366,56 @@ def review_details(entity):
     return details
 
 
+def hotel_charges(tenant_id, row):
+    """Total of folio lines the hotel entered itself; None when there are none."""
+    imported = ((row.pricing_snapshot or {}).get("channel") or {}).get("chargeIds") or []
+    return db.session.scalar(
+        select(func.sum(Charge.amount)).where(
+            Charge.tenant_id == tenant_id,
+            Charge.reservation_id == row.id,
+            Charge.id.not_in(imported),
+        )
+    )
+
+
+def extra_changes(previous, current):
+    """The folio is append-only: return only what differs from the lines already posted."""
+    if not previous:
+        return [(line["kind"], line["description"], line["amount"]) for line in current]
+    change = Counter()
+    for line in current:
+        change[line["kind"], line["description"]] += line["amount"]
+    for line in previous:
+        change[line["kind"], line["description"]] -= Decimal(line["amount"])
+    return [(*key, amount) for key, amount in change.items() if amount]
+
+
+def post_extras(tenant_id, row, changes, reversal):
+    posted = []
+    for kind, description, amount in changes:
+        charge = Charge(
+            id=uid(),
+            tenant_id=tenant_id,
+            reservation_id=row.id,
+            description=(description if amount >= 0 else f"{reversal}: {description}")[:240],
+            kind=kind if amount >= 0 else "discount",
+            quantity=1,
+            unit_price=abs(amount),
+            amount=amount,
+            currency=row.currency,
+            user_id=g.user.id,
+            **snapshot_money(tenant_id, row.currency, amount, source=row),
+        )
+        db.session.add(charge)
+        posted.append(charge.id)
+    return posted
+
+
 def import_revision(
     tenant_id, entity, property_id, *, retry_review=False, verify_cancellation=None
 ):
+    from .service import request_publication
+
     # The tenant lock also serializes two first revisions before a booking link exists.
     lock_tenant(tenant_id)
     revision = revision_identity(entity, property_id)
@@ -369,6 +476,7 @@ def import_revision(
         if link.reservation_id
         else None
     )
+    had_stay, touched = row is not None, booking_nights(tenant_id, entity, row)
     unverified_cancellation = (
         row is None and link.latest_status == "cancelled" and not link.cancellation_verified_at
     )
@@ -404,24 +512,15 @@ def import_revision(
             ):
                 invalid("revision_order_conflict")
             elif revision["status"] == "cancelled":
-                if entity["attributes"].get("services"):
-                    invalid("booking_financial_extras_unsupported")
                 if row is None:
                     if verify_cancellation is None:
                         invalid("channel_cancellation_unverified")
                     watermark = verify_cancellation()
                 link.cancellation_verified_at = utcnow()
-                if row and row.status not in {"CONFIRMED", "CANCELLED"}:
+                if row and row.status not in {"CONFIRMED", "CANCELLED", "NO_SHOW"}:
                     invalid("booking_requires_review")
                 if row and row.status == "CONFIRMED":
-                    if db.session.scalar(
-                        select(Charge.id)
-                        .where(
-                            Charge.tenant_id == tenant_id,
-                            Charge.reservation_id == row.id,
-                        )
-                        .limit(1)
-                    ):
+                    if hotel_charges(tenant_id, row) is not None:
                         invalid("booking_requires_review")
                     from ..reconciliation.business_days import ensure_open_day
 
@@ -438,6 +537,19 @@ def import_revision(
                     inventory(tenant_id, rooms, row.check_in, row.check_out, -1)
                     for room in rooms:
                         room.active = False
+                    channel = (row.pricing_snapshot or {}).get("channel") or {}
+                    reversed_ids = post_extras(
+                        tenant_id, row, extra_changes(channel.get("extras") or [], []), "Hủy OTA"
+                    )
+                    if reversed_ids:
+                        row.pricing_snapshot = {
+                            **row.pricing_snapshot,
+                            "channel": {
+                                **channel,
+                                "extras": [],
+                                "chargeIds": [*channel["chargeIds"], *reversed_ids],
+                            },
+                        }
                     row.status, row.cancelled_at = "CANCELLED", utcnow()
                     audit(
                         "reservation.status",
@@ -454,23 +566,33 @@ def import_revision(
             else:
                 if not first and link.latest_status == "cancelled":
                     invalid("booking_requires_review")
-                revision = normalize(entity, property_id)
-                if row and (
-                    row.status != "CONFIRMED"
-                    or row.currency != revision["currency"]
-                    or db.session.scalar(
-                        select(Payment.id)
-                        .where(Payment.tenant_id == tenant_id, Payment.reservation_id == row.id)
-                        .limit(1)
+                if row and settled_by_hand(tenant_id, entity, row):
+                    revision["source"] = row.source_name
+                    revision["notes"] = guest_details(entity["attributes"])["notes"]
+                else:
+                    revision = normalize(entity, property_id)
+                    unchanged = (
+                        row
+                        and row.status in {"IN_HOUSE", "CHECKED_OUT"}
+                        and same_stay(row, revision)
                     )
-                    or db.session.scalar(
-                        select(Charge.id)
-                        .where(Charge.tenant_id == tenant_id, Charge.reservation_id == row.id)
-                        .limit(1)
-                    )
-                ):
-                    invalid("booking_requires_review")
-                row = apply_stay(tenant_id, revision, row)
+                    if row and not unchanged:
+                        added = hotel_charges(tenant_id, row)
+                        channel = (row.pricing_snapshot or {}).get("channel") or {}
+                        if (
+                            row.status != "CONFIRMED"
+                            or row.currency != revision["currency"]
+                            # Manually matched folios may already contain the OTA's own lines.
+                            or (added is not None and "chargeIds" not in channel)
+                        ):
+                            invalid("booking_requires_review")
+                        if totals(row)[1] > revision["amount"] + (added or 0):
+                            invalid("booking_refund_required")
+                    if unchanged:
+                        apply_terms(revision, row)
+                    else:
+                        row = apply_stay(tenant_id, revision, row)
+                save_note(tenant_id, revision, row)
                 link.reservation_id = row.id
                 outcome = "imported"
             if not stale and watermark["insertedAt"] >= link.latest_revision_at:
@@ -483,7 +605,13 @@ def import_revision(
                 booking_id=revision["bookingId"],
                 reservation_id=row.id if row else None,
                 outcome=outcome,
-                money_snapshot=row.pricing_snapshot["channel"] if outcome == "imported" else {},
+                money_snapshot={
+                    key: value
+                    for key, value in row.pricing_snapshot["channel"].items()
+                    if key != "guestName"
+                }
+                if outcome == "imported"
+                else {},
             )
             db.session.add(receipt)
             db.session.flush()
@@ -501,7 +629,7 @@ def import_revision(
                 booking_id=revision["bookingId"],
                 provider_status=revision["status"],
                 revision_at=revision["insertedAt"],
-                details=review_details(entity),
+                details={**review_details(entity), "guest": guest_details(entity["attributes"])},
             )
             db.session.add(review)
         review.error_code = (
@@ -510,17 +638,15 @@ def import_revision(
             else error.code
         )
         db.session.flush()
+        request_publication(tenant_id, touched)
         return review
-    pending = db.session.scalars(
-        select(ChannelBookingReview).where(
-            ChannelBookingReview.tenant_id == tenant_id,
-            ChannelBookingReview.booking_id == revision["bookingId"],
-            ChannelBookingReview.resolved_at.is_(None),
-            or_(
-                ChannelBookingReview.revision_at < watermark["insertedAt"],
-                ChannelBookingReview.revision_id.in_({revision["id"], watermark["id"]}),
-            ),
-        )
+    pending = open_reviews(
+        tenant_id,
+        revision["bookingId"],
+        or_(
+            ChannelBookingReview.revision_at < watermark["insertedAt"],
+            ChannelBookingReview.revision_id.in_({revision["id"], watermark["id"]}),
+        ),
     )
     for pending_review in pending:
         pending_review.resolved_at = utcnow()
@@ -538,7 +664,166 @@ def import_revision(
                 )
             )
     db.session.flush()
+    if outcome == "imported" and pending and not had_stay and review is None:
+        # Someone may have entered it by hand while its earlier update waited for a person.
+        from .exceptions import raise_task
+
+        raise_task(
+            tenant_id,
+            row.id,
+            receipt.id,
+            row.source_name,
+            "reviewed_booking_imported_check_duplicate",
+        )
+    request_publication(tenant_id, touched)
     return receipt
+
+
+def open_reviews(tenant_id, booking_id, *scope):
+    return db.session.scalars(
+        select(ChannelBookingReview).where(
+            ChannelBookingReview.tenant_id == tenant_id,
+            ChannelBookingReview.booking_id == booking_id,
+            ChannelBookingReview.resolved_at.is_(None),
+            *scope,
+        )
+    ).all()
+
+
+def settled_by_hand(tenant_id, entity, row):
+    """A person already matched this stay with exactly what the OTA sends once more."""
+    channel = (row.pricing_snapshot or {}).get("channel") or {}
+    settled = db.session.scalar(
+        select(ChannelBookingReview.details)
+        .join(
+            ChannelReviewResolution,
+            (ChannelReviewResolution.tenant_id == ChannelBookingReview.tenant_id)
+            & (ChannelReviewResolution.review_id == ChannelBookingReview.id),
+        )
+        .where(
+            ChannelReviewResolution.tenant_id == tenant_id,
+            ChannelReviewResolution.id == channel.get("lastManualResolutionId"),
+        )
+    )
+    if settled is None:
+        return False
+    guest, name = settled.get("guest") or {}, guest_details(entity["attributes"])["name"]
+    return {**review_details(entity), "guest": guest} == settled and name in {
+        "",
+        guest.get("name"),
+    }
+
+
+def booking_nights(tenant_id, entity, row):
+    """What the OTA sells now and sold before: Channex may adjust its own stock for these.
+
+    It lowers stock for every new booking and, depending on the property, also moves or
+    restores it for a change or cancellation, whatever the hotel decided about the stay.
+    https://docs.channex.io/api-v.1-documentation/hotels-collection
+    """
+    from .service import review_window
+
+    reviewed = db.session.scalars(
+        select(ChannelBookingReview.details).where(
+            ChannelBookingReview.tenant_id == tenant_id,
+            ChannelBookingReview.booking_id == entity["attributes"]["booking_id"],
+        )
+    )
+    channel = (row.pricing_snapshot or {}).get("channel") if row else None
+    return [
+        nights
+        for details in (review_details(entity), channel, *reviewed)
+        for nights in review_window(details)
+    ]
+
+
+def publish_reviews(tenant_id, reviews):
+    """A review holds the rooms it sold; closing one changes OTA stock."""
+    from .service import request_publication, review_window
+
+    request_publication(
+        tenant_id, [nights for review in reviews for nights in review_window(review.details)]
+    )
+
+
+def provider_rooms(revision):
+    return [
+        {
+            "roomTypeId": room["typeId"],
+            "ratePlanId": room["rateId"],
+            "occupancy": room["occupancy"],
+            "days": {day: str(amount) for day, amount in room["providerPrices"].items()},
+        }
+        for room in revision["rooms"]
+    ]
+
+
+def provider_extras(revision):
+    return [{**line, "amount": str(line["amount"])} for line in revision["extras"]]
+
+
+def same_stay(row, revision):
+    """OTAs also send revisions for a new card or note, even after the guest has arrived.
+
+    Only what the OTA sold counts; the front desk may have extended the stay since.
+    """
+    channel = (row.pricing_snapshot or {}).get("channel") or {}
+    return (
+        row.currency == revision["currency"]
+        and channel.get("rooms") == provider_rooms(revision)
+        and channel.get("extras") == provider_extras(revision)
+    )
+
+
+def provider_commission(pricing, revision):
+    if revision["otaCommission"] is None:
+        return pricing
+    return {
+        **pricing,
+        "commission": {
+            **(pricing.get("commission") or {}),
+            "providerAmount": str(revision["otaCommission"]),
+            "providerRevisionId": revision["id"],
+            "basis": "provider_amount",
+        },
+    }
+
+
+def apply_terms(revision, row):
+    """A new commission or payment collector leaves the stay of an arrived guest alone."""
+    pricing = row.pricing_snapshot
+    commission = (pricing.get("commission") or {}).get("providerAmount")
+    if pricing["channel"].get("paymentCollect") == revision["paymentCollect"] and (
+        revision["otaCommission"] is None
+        or commission is not None
+        and Decimal(commission) == revision["otaCommission"]
+    ):
+        return
+    if row.status != "IN_HOUSE":
+        invalid("booking_requires_review")  # its commission may already be settled
+    channel = {
+        **pricing["channel"],
+        "revisionId": revision["id"],
+        "paymentCollect": revision["paymentCollect"],
+    }
+    row.pricing_snapshot = provider_commission({**pricing, "channel": channel}, revision)
+    audit("reservation.updated", "reservation", row.id, {"stayChanged": False})
+
+
+def save_note(tenant_id, revision, row):
+    message = f"Ghi chú từ {revision['source']}: {revision['notes']}"
+    if revision["notes"] and not db.session.scalar(
+        select(BookingNote.id)
+        .where(
+            BookingNote.tenant_id == tenant_id,
+            BookingNote.reservation_id == row.id,
+            BookingNote.text == message,
+        )
+        .limit(1)
+    ):
+        db.session.add(
+            BookingNote(tenant_id=tenant_id, reservation_id=row.id, text=message, user_id=g.user.id)
+        )
 
 
 def apply_stay(tenant_id, revision, row):
@@ -588,7 +873,10 @@ def apply_stay(tenant_id, revision, row):
         invalid("booking_unmapped")
     if any(not types[r["localTypeId"]].active for r in revision["rooms"]):
         invalid("channel_room_type_inactive")
-    if any(r["occupancy"] > types[r["localTypeId"]].capacity for r in revision["rooms"]):
+    if any(
+        r["occupancy"]["adults"] + r["occupancy"]["children"] > types[r["localTypeId"]].capacity
+        for r in revision["rooms"]
+    ):
         invalid("invalid_booking_occupancy")
     old_start, old_end = (
         (row.check_in, row.check_out) if row else (revision["start"], revision["end"])
@@ -641,6 +929,9 @@ def apply_stay(tenant_id, revision, row):
     if row:
         overlaps = overlaps.where(ReservationRoom.reservation_id != row.id)
     blocked.update(db.session.scalars(overlaps))
+    # Keep the rooms the front desk already assigned whenever they are still free.
+    current_rooms = {r.room_id for r in old_rooms}
+    candidates.sort(key=lambda r: (r.id not in current_rooms, len(r.number), r.number))
     assigned = []
     for requested in revision["rooms"]:
         chosen = next(
@@ -659,6 +950,7 @@ def apply_stay(tenant_id, revision, row):
         assigned.append(chosen)
         blocked.add(chosen.id)
     snapshot = snapshot_money(tenant_id, revision["currency"], revision["amount"], source=row)
+    previous = ((row.pricing_snapshot or {}).get("channel") or {}) if row else {}
     pricing = {
         "version": 1,
         "rules": [],
@@ -667,6 +959,10 @@ def apply_stay(tenant_id, revision, row):
             "provider": "channex",
             "bookingId": revision["bookingId"],
             "revisionId": revision["id"],
+            "otaCode": revision["otaCode"],
+            "uniqueId": revision["uniqueId"],
+            "guestName": revision["name"] or previous.get("guestName", ""),
+            "arrivalHour": revision["arrivalHour"],
             "currency": revision["currency"],
             "amount": str(revision["amount"]),
             "baseCurrency": snapshot["base_currency"],
@@ -676,40 +972,35 @@ def apply_stay(tenant_id, revision, row):
             "otaCommission": str(revision["otaCommission"])
             if revision["otaCommission"] is not None
             else None,
-            "extras": [{**line, "amount": str(line["amount"])} for line in revision["extras"]],
-            "rooms": [
-                {
-                    "roomTypeId": room["typeId"],
-                    "ratePlanId": room["rateId"],
-                    "days": {day: str(amount) for day, amount in room["providerPrices"].items()},
-                }
-                for room in revision["rooms"]
-            ],
+            "extras": provider_extras(revision),
+            "rooms": provider_rooms(revision),
         },
     }
     if row is None:
-        source = db.session.scalar(
+        sources = db.session.scalars(
             select(Master)
             .where(
                 Master.tenant_id == tenant_id,
                 Master.catalog == "bookingSources",
                 Master.active.is_(True),
-                Master.name == revision["source"],
                 Master.data["type"].astext == "OTA",
             )
+            .order_by(Master.name)
             .with_for_update(read=True)
         )
+        name = revision["source"].casefold()
+        source = next((row for row in sources if channel_name(row.name).casefold() == name), None)
         if source:
             pricing["commission"] = commission_snapshot(source)
         row = Reservation(
             tenant_id=tenant_id,
             check_in=revision["start"],
             check_out=revision["end"],
-            source_name=revision["source"],
+            source_name=source.name if source else revision["source"],
             source_id=source.id if source else None,
             currency=revision["currency"],
             pricing_snapshot=pricing,
-            guest_name=revision["name"],
+            guest_name=revision["name"] or "Khách OTA",
             **snapshot,
         )
         db.session.add(row)
@@ -728,17 +1019,7 @@ def apply_stay(tenant_id, revision, row):
             pricing,
             snapshot["base_amount"],
         )
-    if revision["otaCommission"] is not None:
-        pricing = {
-            **pricing,
-            "commission": {
-                **(pricing.get("commission") or {}),
-                "providerAmount": str(revision["otaCommission"]),
-                "providerRevisionId": revision["id"],
-                "basis": "provider_amount",
-            },
-        }
-        row.pricing_snapshot = pricing
+    row.pricing_snapshot = provider_commission(pricing, revision)
     nightly = []
     for physical, requested in zip(assigned, revision["rooms"]):
         for day, price in requested["prices"].items():
@@ -763,23 +1044,12 @@ def apply_stay(tenant_id, revision, row):
             "exchangeRate": str(row.exchange_rate),
         },
     )
-    from flask import g
-
-    for line in revision["extras"]:
-        db.session.add(
-            Charge(
-                tenant_id=tenant_id,
-                reservation_id=row.id,
-                description=line["description"],
-                kind=line["kind"],
-                quantity=1,
-                unit_price=line["amount"],
-                amount=line["amount"],
-                currency=row.currency,
-                user_id=g.user.id,
-                **snapshot_money(tenant_id, row.currency, line["amount"], source=row),
-            )
-        )
+    charge_ids = post_extras(
+        tenant_id,
+        row,
+        extra_changes(previous.get("extras") or [], revision["extras"]),
+        "Điều chỉnh OTA",
+    )
     row.base_amount = sum((Decimal(n["baseAmount"]) for n in nightly), Decimal(0)) + sum(
         (
             snapshot_money(tenant_id, row.currency, line["amount"], source=row)["base_amount"]
@@ -789,7 +1059,11 @@ def apply_stay(tenant_id, revision, row):
     )
     row.pricing_snapshot = {
         **row.pricing_snapshot,
-        "channel": {**row.pricing_snapshot["channel"], "baseAmount": str(row.base_amount)},
+        "channel": {
+            **row.pricing_snapshot["channel"],
+            "baseAmount": str(row.base_amount),
+            "chargeIds": [*(previous.get("chargeIds") or []), *charge_ids],
+        },
     }
     inventory(tenant_id, assigned, row.check_in, row.check_out, 1)
     guest = db.session.scalar(
@@ -805,32 +1079,32 @@ def apply_stay(tenant_id, revision, row):
             ReservationGuest.is_primary.is_(True),
         )
     )
-    if guest is None or (guest.name, guest.phone, guest.email) != (
-        revision["name"],
-        revision["phone"],
-        revision["email"],
-    ):
+    if guest and revision["name"] in {"", guest.name, previous.get("guestName")}:
+        # Same person: keep what the front desk completed or corrected, only fill gaps.
+        guest.phone = guest.phone or revision["phone"]
+        guest.email = guest.email or revision["email"]
+    else:
         guest = Guest(
             tenant_id=tenant_id,
-            name=revision["name"],
+            name=revision["name"] or "Khách OTA",
             phone=revision["phone"],
             email=revision["email"],
         )
         db.session.add(guest)
         db.session.flush()
-    # OTA revisions identify the primary guest, not companions entered in the PMS.
-    db.session.execute(
-        delete(ReservationGuest).where(
-            ReservationGuest.tenant_id == tenant_id,
-            ReservationGuest.reservation_id == row.id,
-            ReservationGuest.is_primary.is_(True),
+        # OTA revisions identify the primary guest, not companions entered in the PMS.
+        db.session.execute(
+            delete(ReservationGuest).where(
+                ReservationGuest.tenant_id == tenant_id,
+                ReservationGuest.reservation_id == row.id,
+                ReservationGuest.is_primary.is_(True),
+            )
         )
-    )
-    db.session.add(
-        ReservationGuest(
-            tenant_id=tenant_id, reservation_id=row.id, guest_id=guest.id, is_primary=True
+        db.session.add(
+            ReservationGuest(
+                tenant_id=tenant_id, reservation_id=row.id, guest_id=guest.id, is_primary=True
+            )
         )
-    )
     row.guest_name, row.guest_phone = guest.name, guest.phone
     audit(
         "reservation.updated" if old_rooms else "reservation.created",

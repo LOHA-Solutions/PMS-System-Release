@@ -3,10 +3,12 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { RefreshCw } from 'lucide-react'
 import { usePms } from '../../pms/data/usePms'
+import { tr as labelUi, useI18n } from '../../../shared/i18n/useI18n.js'
 import { operationAge, operationsNeedAttention, workerState } from './operationsPresentation.js'
 import './OperationsPanel.css'
 
 export default function OperationsPanel() {
+  useI18n()
   const { requestSystem } = usePms()
   const [revision, setRevision] = useState(0)
   const [result, setResult] = useState(null)
@@ -38,11 +40,11 @@ export default function OperationsPanel() {
     >
       <div className="dashboard-panel-heading">
         <div>
-          <h3 id="operations-title">Tình trạng vận hành</h3>
+          <h3 id="operations-title">{labelUi('Tình trạng vận hành')}</h3>
           <p>
             {checkedAt
-              ? `Ghi nhận lúc ${checkedAt}. Tải lại để xem trạng thái mới.`
-              : 'Theo dõi trạng thái phản hồi của các tác vụ nền.'}
+              ? labelUi(`Ghi nhận lúc ${checkedAt}. Tải lại để xem trạng thái mới.`)
+              : labelUi('Theo dõi trạng thái phản hồi của các tác vụ nền.')}
           </p>
         </div>
         <button
@@ -52,23 +54,24 @@ export default function OperationsPanel() {
           onClick={() => setRevision((value) => value + 1)}
         >
           <RefreshCw size={16} aria-hidden="true" />
-          Tải lại vận hành
+          {labelUi('Tải lại vận hành')}
         </button>
       </div>
       {loading ? (
         <p className="operations-message" role="status">
-          Đang kiểm tra vận hành…
+          {labelUi('Đang kiểm tra vận hành…')}
         </p>
       ) : result?.error ? (
         <p className="operations-message operations-warning" role="alert">
-          Không tải được trạng thái: {result.error}. Chọn Tải lại vận hành để thử lại.
+          {labelUi('Không tải được trạng thái:')} {result.error}{' '}
+          {labelUi('Chọn Tải lại vận hành để thử lại.')}
         </p>
       ) : (
         data && (
           <>
             {operationsNeedAttention(data) && (
               <p className="operations-message operations-warning" role="status">
-                Cần kiểm tra tác vụ nền chưa phản hồi.
+                {labelUi('Cần kiểm tra tác vụ nền chưa phản hồi.')}
               </p>
             )}
             <dl className="operations-workers">
@@ -83,19 +86,22 @@ export default function OperationsPanel() {
                   .sort((a, b) => a - b)[0]
                 return (
                   <div key={kind}>
-                    <dt>{label}</dt>
+                    <dt>{labelUi(label)}</dt>
                     <dd
                       className={
                         worker.required && worker.status !== 'ok' ? 'operations-warning' : ''
                       }
                     >
-                      {workerState(worker)}
+                      {labelUi(workerState(worker))}
                     </dd>
-                    <dd>Hoàn tất vòng gần nhất: {operationAge(latestSuccess)}</dd>
+                    <dd>
+                      {labelUi('Hoàn tất vòng gần nhất:')} {labelUi(operationAge(latestSuccess))}
+                    </dd>
                     {worker.uncoveredTenantCount > 0 && (
                       <dd>
-                        {worker.uncoveredTenantCount} khách sạn chưa được phủ bởi tác vụ đang phản
-                        hồi.
+                        {labelUi(
+                          `${worker.uncoveredTenantCount} khách sạn chưa được phủ bởi tác vụ đang phản hồi.`,
+                        )}
                       </dd>
                     )}
                   </div>
@@ -105,51 +111,51 @@ export default function OperationsPanel() {
             {channels && (
               <dl className="operations-queue">
                 <div>
-                  <dt>Đang chờ / đang chạy</dt>
+                  <dt>{labelUi('Đang chờ / đang chạy')}</dt>
                   <dd>
                     {channels.counts.queued} / {channels.counts.processing}
                   </dd>
                 </div>
                 <div>
-                  <dt>Tác vụ chờ lâu nhất</dt>
+                  <dt>{labelUi('Tác vụ chờ lâu nhất')}</dt>
                   <dd>
                     {channels.counts.queued + channels.counts.processing
-                      ? operationAge(channels.oldestPendingAgeSeconds)
-                      : 'Không có tác vụ chờ'}
+                      ? labelUi(operationAge(channels.oldestPendingAgeSeconds))
+                      : labelUi('Không có tác vụ chờ')}
                   </dd>
                 </div>
                 <div>
-                  <dt>Tác vụ thất bại</dt>
+                  <dt>{labelUi('Tác vụ thất bại')}</dt>
                   <dd>{channels.counts.failed}</dd>
                 </div>
                 <div>
-                  <dt>Booking cần kiểm tra</dt>
+                  <dt>{labelUi('Booking cần kiểm tra')}</dt>
                   <dd>{channels.openReviewCount}</dd>
                 </div>
                 <div>
-                  <dt>Booking cần kiểm tra lâu nhất</dt>
+                  <dt>{labelUi('Booking cần kiểm tra lâu nhất')}</dt>
                   <dd>
                     {channels.openReviewCount
-                      ? operationAge(channels.oldestReviewAgeSeconds)
-                      : 'Không có booking chờ kiểm tra'}
+                      ? labelUi(operationAge(channels.oldestReviewAgeSeconds))
+                      : labelUi('Không có booking chờ kiểm tra')}
                   </dd>
                 </div>
                 <div>
-                  <dt>Khách sạn chờ gửi lại tồn/giá</dt>
-                  <dd>{channels.dirtyTenantCount ?? 'Chưa có dữ liệu'}</dd>
+                  <dt>{labelUi('Khách sạn chờ gửi lại tồn/giá')}</dt>
+                  <dd>{channels.dirtyTenantCount ?? labelUi('Chưa có dữ liệu')}</dd>
                 </div>
                 <div>
-                  <dt>Tồn/giá chờ gửi lâu nhất</dt>
+                  <dt>{labelUi('Tồn/giá chờ gửi lâu nhất')}</dt>
                   <dd>
                     {channels.dirtyTenantCount
-                      ? operationAge(channels.oldestDirtyAgeSeconds)
-                      : 'Không có tồn/giá chờ gửi'}
+                      ? labelUi(operationAge(channels.oldestDirtyAgeSeconds))
+                      : labelUi('Không có tồn/giá chờ gửi')}
                   </dd>
                 </div>
               </dl>
             )}
             <Link to="/manager/channex" className="dashboard-panel-footer">
-              Mở tích hợp Channex để kiểm tra các khách sạn
+              {labelUi('Mở tích hợp Channex để kiểm tra các khách sạn')}
             </Link>
           </>
         )

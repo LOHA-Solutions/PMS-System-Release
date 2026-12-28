@@ -109,7 +109,7 @@ export default function BookingOnboarding({
             role="alert"
           >
             <Info size={18} aria-hidden="true" />
-            <span>{error}</span>
+            <span>{labelUi(error)}</span>
           </div>
         )}
         {!reconciled && (

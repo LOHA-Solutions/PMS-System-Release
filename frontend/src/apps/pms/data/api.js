@@ -327,6 +327,14 @@ export function createApiClient(fetcher = globalThis.fetch, baseUrl = apiBaseUrl
           headers,
           signal,
           ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        }).catch((failure) => {
+          // Browsers report a lost connection in their own words ("Failed to fetch").
+          if (failure instanceof TypeError)
+            throw Object.assign(
+              new TypeError(translate(getLocale(), 'errors.unavailableDescription')),
+              { status: 503, code: 'network_error', cause: failure },
+            )
+          throw failure
         })
         const emptyResponse = method === 'HEAD' || response.status === 204
         const payload = emptyResponse ? null : await response.json().catch(() => null)

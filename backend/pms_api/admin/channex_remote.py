@@ -64,8 +64,13 @@ def provider_error(error, *, mutation=False):
         }
         else "provider_invalid_response"
     )
+    if mutation and code == "provider_rejected":
+        raise ApiError(
+            422, code, "Channex từ chối nội dung vừa gửi. Kiểm tra lại thông tin rồi thử lại."
+        ) from None
+    # Never answer 502 or 504: Cloudflare replaces those bodies and the browser sees no reason.
     raise ApiError(
-        503 if error.retryable else 502,
+        503 if error.retryable or mutation else 422,
         code,
         "Chưa xác nhận được thay đổi trên Channex. Tải lại danh mục trước khi gửi lại để tránh tạo trùng."
         if mutation
