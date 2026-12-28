@@ -70,6 +70,7 @@ trường runtime bằng secret manager của hệ thống triển khai:
 | `DATABASE_MIGRATION_URL` | Cùng database, tài khoản riêng có quyền thay đổi schema |
 | `CORS_ORIGINS` | Origin HTTPS chính xác của các ứng dụng web được phép truy cập API, phân cách dấu phẩy |
 | `PORT` | `8000` trong container |
+| `TRUSTED_PROXY_COUNT` | Số proxy tin cậy đứng trước API, 0–5; mặc định `0`. Có proxy mà để `0` thì nhật ký chỉ ghi IP của proxy và mọi người dùng chung một giới hạn đăng nhập |
 | `CHANNEX_ENCRYPTION_KEY` | Khóa Fernet ổn định, dùng chung cho API và worker khi sử dụng OTA |
 | `CHANNEX_WEBHOOK_BASE_URL` | Origin HTTPS công khai của API nếu sử dụng webhook |
 | `CHANNEX_MANAGER_API_KEY_STAGING`, `CHANNEX_MANAGER_API_KEY_PRODUCTION` | Chỉ cấu hình khi cần chức năng Channex cấp hệ thống |
@@ -117,6 +118,26 @@ route `/`, `/pricing`, `/blog`, `/contact`, `/landing-assets` tới landingpage 
 `VITE_PMS_URL` trong landing và `VITE_LANDINGPAGE_URL` trong frontend khi dùng
 hai domain; để trống khi dùng chung domain.
 
+Trả `index.html` kèm `Cache-Control: no-cache`. Mỗi lần deploy, file này trỏ tới
+tên file JavaScript mới; trình duyệt dùng lại bản cũ sẽ hiện trang trắng. File
+trong thư mục assets có hash trong tên nên giữ lâu được. Ví dụ với Nginx (Coolify:
+**Custom Nginx configuration**):
+
+```nginx
+location / {
+    root /usr/share/nginx/html;
+    index index.html;
+    try_files $uri $uri/ /index.html;
+    add_header Cache-Control "no-cache";
+}
+
+location /assets/ {
+    root /usr/share/nginx/html;
+    try_files $uri =404;
+    add_header Cache-Control "public, max-age=31536000, immutable";
+}
+```
+
 Thực hiện migration một lần bằng code phiên bản mới, trước khi mở traffic:
 
 ```sh
@@ -127,6 +148,11 @@ python manage.py db-check
 Không chạy migration lúc build image hoặc mỗi lần Gunicorn khởi động. Sau
 migration, `/api/ready` phải trả `200`; `/api/health` chỉ xác nhận tiến trình còn
 chạy. Chỉ lần đầu, dùng `python manage.py init-admin` để tạo quản trị qua prompt.
+
+Nếu `db-check` báo `missing_grants`, role runtime chưa đọc được bảng do migration
+mới tạo; log kèm theo ghi tên bảng. Bằng tài khoản migrator, cấp `SELECT, INSERT,
+UPDATE, DELETE` trên các bảng đó cho role runtime, rồi chạy hai lệnh `ALTER DEFAULT
+PRIVILEGES` ở trên để các bảng sau này tự có quyền.
 
 Worker OTA và buồng phòng chạy riêng với API, dùng cùng image, database và biến môi
 trường. Thiếu worker OTA thì LOHA không gửi giá/phòng trống và không nhận đặt phòng

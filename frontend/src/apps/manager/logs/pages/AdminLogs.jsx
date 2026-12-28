@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 
 import { usePms } from '../../../pms/data/usePms'
+import { activityLabel } from '../../../pms/profile/pages/activityLabels.js'
 import { getThemeTokens } from '../../theme'
 import LegacyOverlay from '../../../pms/components/LegacyOverlay'
 import './AdminLogs.css'
@@ -69,7 +70,7 @@ export default function AdminLogs() {
     tenantName:
       workspace.tenants.find((tenant) => tenant.id === log.tenantId)?.name || 'Toàn hệ thống',
     target: log.entityId || '—',
-    details: labels[log.event] || log.event || 'Cập nhật',
+    details: labels[log.event] || activityLabel(log.event) || 'Cập nhật',
     ipAddress: log.ipAddress || '—',
     ipScope: ipScopes.includes(log.ipInfo?.scope) ? log.ipInfo.scope : 'unknown',
     ipSource: ipSources.includes(log.ipInfo?.source) ? log.ipInfo.source : 'unknown',

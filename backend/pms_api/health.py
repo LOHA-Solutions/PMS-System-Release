@@ -8,6 +8,12 @@ from common import CommonMethodView
 from .extensions import db
 from .security import require_system
 
+# Without default privileges the API role cannot read the tables a migration adds.
+UNREADABLE_TABLES = text(
+    "SELECT relname FROM pg_class WHERE relkind IN ('r', 'p')"
+    " AND pg_table_is_visible(oid) AND NOT has_table_privilege(oid, 'SELECT')"
+)
+
 
 def database_status():
     try:
@@ -23,6 +29,12 @@ def database_status():
             heads = set(MigrationContext.configure(connection).get_current_heads())
             if heads != current_app.extensions["migration_heads"]:
                 return {"status": "error", "database": "ok", "schema": "pending"}
+            unreadable = db.metadata.tables.keys() & set(connection.scalars(UNREADABLE_TABLES))
+            if unreadable:
+                current_app.logger.error(
+                    "database_missing_grants tables=%s", ",".join(sorted(unreadable))
+                )
+                return {"status": "error", "database": "ok", "schema": "missing_grants"}
         return {"status": "ok", "database": "ok", "schema": "ok"}
     except SQLAlchemyError as error:
         current_app.logger.warning("database_unavailable (%s)", type(error).__name__)

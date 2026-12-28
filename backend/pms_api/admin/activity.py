@@ -4,7 +4,7 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import g, request
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from common import CommonMethodView
 
@@ -29,6 +29,14 @@ CATEGORIES = {
     "cashbook",
     "night_audit",
     "membership",
+}
+# Categories whose events do not all start with the category's own name.
+EVENT_PREFIXES = {
+    "room": ("room", "housekeeping"),
+    "master": ("master", "settings", "notifications"),
+    "rate_plan": ("rate_plan", "rate_plan_prices"),
+    "cashbook": ("cash", "commission"),
+    "night_audit": ("night_audit", "reconciliation"),
 }
 
 
@@ -74,7 +82,14 @@ class TenantActivityView(CommonMethodView):
         if category is not None:
             if category not in CATEGORIES:
                 raise ApiError(422, "invalid_filter", "Nhóm thao tác không hợp lệ.")
-            conditions.append(AuditLog.event.startswith(category + ".", autoescape=True))
+            conditions.append(
+                or_(
+                    *(
+                        AuditLog.event.startswith(prefix + ".", autoescape=True)
+                        for prefix in EVENT_PREFIXES.get(category, (category,))
+                    )
+                )
+            )
         zone_name = (g.tenant.settings or {}).get("timezone") or "Asia/Ho_Chi_Minh"
         try:
             zone = ZoneInfo(zone_name)

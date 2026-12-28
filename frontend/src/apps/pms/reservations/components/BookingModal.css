@@ -64,6 +64,9 @@
   grid-template-columns: minmax(0, 1fr) 120px;
   gap: 8px;
 }
+.booking-create-date-pair .date-input-control {
+  width: 100%;
+}
 .booking-create-room-card,
 .booking-create-room-choices {
   flex-wrap: wrap;
