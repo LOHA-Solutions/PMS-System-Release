@@ -1,6 +1,8 @@
 import { parseIsoDate } from '../../../shared/lib/date.js'
 
 export const INTEGRATION_TABS = ['overview', 'connection', 'channels', 'history']
+// Warnings elsewhere lead to this section, which sits below the room mapping.
+export const RECONCILIATION_HASH = '#ota-onboarding-title'
 
 export function channelCompletionAccess(pms, decision) {
   const grant = pms.subscription?.operationalAccess
@@ -17,7 +19,14 @@ export function integrationTab(value) {
 }
 
 export function integrationState(snapshot = {}) {
-  const { connection, roomTypes = [], mappings = [], jobs = [], bookingReviewCount = 0 } = snapshot
+  const {
+    connection,
+    onboarding,
+    roomTypes = [],
+    mappings = [],
+    jobs = [],
+    bookingReviewCount = 0,
+  } = snapshot
   const connected = Boolean(connection?.credentialsConfigured && connection?.verifiedAt)
   const mapped = roomTypes.filter((room) =>
     mappings.some(
@@ -33,11 +42,16 @@ export function integrationState(snapshot = {}) {
     !connected || !connection?.active || !mapped || !connection.inventoryReconciledAt
       ? 'connection'
       : 'channels'
+  // The OTAs still sell this hotel, but only hear of rooms it sold or closed.
+  const heldBack = Boolean(
+    connection?.active && !connection.inventoryReconciledAt && onboarding?.onSale,
+  )
   return {
     connected,
     mapped,
     total: roomTypes.length,
     ready,
+    heldBack,
     latest,
     pending,
     failed,

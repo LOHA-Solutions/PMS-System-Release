@@ -326,7 +326,7 @@ function HistoryContent({
           <p>{labelUi(accessMessage)}</p>
         </div>
       )}
-      <ChannelIncidents pms={pms} refreshKey={query.revision} />
+      <ChannelIncidents pms={pms} connectionPath={connectionPath} refreshKey={query.revision} />
       {reviewId && !validReviewId && (
         <p role="alert">{labelUi('Mã hồ sơ đối soát không hợp lệ.')}</p>
       )}
@@ -424,7 +424,9 @@ function HistoryContent({
                   <th scope="col">{labelUi('Đặt phòng')}</th>
                   <th scope="col">{labelUi('Kỳ lưu trú & giá trị')}</th>
                   <th scope="col">{labelUi('Nguyên nhân')}</th>
-                  <th scope="col">{tUi('common.actions')}</th>
+                  <th scope="col" className="ota-review-actions">
+                    {tUi('common.actions')}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -526,7 +528,7 @@ function HistoryContent({
                           </small>
                         )}
                       </td>
-                      <td>
+                      <td className="ota-review-actions">
                         {writeAccess.allowed && row.jobId ? (
                           <div className="ota-retry-action">
                             <button

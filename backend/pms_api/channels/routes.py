@@ -24,6 +24,7 @@ from .models import (
     ChannelConnection,
     ChannelJob,
     ChannelMapping,
+    ChannelSyncIncident,
 )
 from .onboarding import invalidate_inventory, onboarding_json, require_reconciled
 
@@ -88,6 +89,7 @@ def job_json(row):
         "errorCode": row.error_code,
         "start": public_text("start", 10),
         "end": public_text("end", 10),
+        "stockOnly": "stockOnly" in details,
         "createdAt": row.created_at.isoformat(),
         "completedAt": row.completed_at.isoformat() if row.completed_at else None,
     }
@@ -663,6 +665,7 @@ class ReconcileInventoryView(CommonMethodView):
     @staticmethod
     @require_channel_access("channels.write")
     def dispatch_request(tenant_id):
+        from .exceptions import RECONCILE_TASK, close_tasks
         from .service import drain_pending_ari
 
         data = payload()
@@ -693,6 +696,11 @@ class ReconcileInventoryView(CommonMethodView):
                 "channel_connection",
                 row.id,
                 {"propertyId": row.property_id, "revision": row.inventory_revision},
+            )
+            close_tasks(
+                tenant_id,
+                "Khách sạn đã xác nhận đối chiếu.",
+                ChannelSyncIncident.error_type == RECONCILE_TASK,
             )
         drain_pending_ari(row)
         return {"onboarding": onboarding_json(row)}

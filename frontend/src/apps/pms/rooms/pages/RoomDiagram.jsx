@@ -193,6 +193,9 @@ export default function RoomDiagram() {
     checkOut: dialogBooking?.checkOut,
     paid: Number(dialogBooking?.balance) === 0,
   }
+  // A maintenance room has no end date, so it cannot be booked for a later stay either.
+  const underMaintenance =
+    selectedRoom?.state === 'empty' && selectedRoom.condition === 'maintenance'
   const hasOverlay = Boolean(selectedRoom || bookingId || createOpen)
 
   useLayoutEffect(() => {
@@ -616,6 +619,8 @@ export default function RoomDiagram() {
               <button
                 type="button"
                 className={needsCleaning ? undefined : 'loha-rooms-primary'}
+                disabled={underMaintenance}
+                title={underMaintenance ? tUi('rooms.lockedHint') : undefined}
                 onClick={() => {
                   if (dialogBooking) openBooking(dialogBooking)
                   else openCreate(selectedRoom)

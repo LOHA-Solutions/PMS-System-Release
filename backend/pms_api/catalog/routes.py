@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import request
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from common import CommonMethodView, RequestData
@@ -234,6 +234,16 @@ def rate_json(rate):
         "date": rate.date.isoformat(),
         "price": str(rate.price),
         "stopSell": rate.stop_sell,
+    }
+
+
+def base_rate_json(room_type, day):
+    return {
+        "id": None,
+        "roomTypeId": room_type.id,
+        "date": day.isoformat(),
+        "price": str(room_type.base_price),
+        "stopSell": False,
     }
 
 
@@ -527,7 +537,20 @@ def save_room_type(tenant_id, data, *, updating=False, toggle=False):
             )
         current.code = code
     if "price" in data:
-        current.base_price = money_value(data["price"])
+        price = money_value(data["price"])
+        if price != current.base_price:
+            # A day that was only closed has no price of its own.
+            db.session.execute(
+                update(DailyRate)
+                .where(
+                    DailyRate.tenant_id == tenant_id,
+                    DailyRate.room_type_id == current.id,
+                    DailyRate.stop_sell.is_(True),
+                    DailyRate.price == current.base_price,
+                )
+                .values(price=price)
+            )
+            current.base_price = price
     if "floor" in data:
         current.floor = (
             text_value(data["floor"], "Tầng", 120, empty=True) or None
@@ -912,17 +935,7 @@ class RatesRouteView(CommonMethodView):
             }
             for day in days:
                 item = overrides.get(day)
-                result.append(
-                    rate_json(item)
-                    if item
-                    else {
-                        "id": None,
-                        "roomTypeId": room_type.id,
-                        "date": day.isoformat(),
-                        "price": str(room_type.base_price),
-                        "stopSell": False,
-                    }
-                )
+                result.append(rate_json(item) if item else base_rate_json(room_type, day))
         return {"rates": result}
 
 
@@ -946,6 +959,16 @@ class SaveRatesRouteView(CommonMethodView):
                     DailyRate.date == day,
                 )
             )
+            if (
+                price is None
+                and not stop_sell
+                and (item is None or item.price == room_type.base_price)
+            ):
+                # Reopened without a price of its own: the day follows the base price again.
+                if item is not None:
+                    db.session.delete(item)
+                result.append(base_rate_json(room_type, day))
+                continue
             if item is None:
                 item = DailyRate(
                     id=uid(),

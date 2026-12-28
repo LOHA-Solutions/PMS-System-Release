@@ -16,6 +16,7 @@ from .access import require_channel_access
 from .client import ProviderError
 from .credentials import load_credentials, valid_secret
 from .models import ChannelMapping
+from .onboarding import require_reconciled
 from .routes import connection
 
 
@@ -28,6 +29,7 @@ class AriPreviewView(CommonMethodView):
         details = {"start": start, "end": end}
         days = service.window(start, end)
         saved = connection(tenant_id, active=True)
+        require_reconciled(saved)
         try:
             credentials = load_credentials(saved)
             if not valid_secret(credentials.get("apiKey")):

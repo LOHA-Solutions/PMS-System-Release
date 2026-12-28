@@ -33,7 +33,12 @@ import './NotificationBell.css'
 
 const badgeRefreshInterval = 60_000
 
-const targetLabels = { reservation: 'Mở đặt phòng', room: 'Mở trạng thái buồng phòng' }
+const targetLabels = {
+  reservation: 'Mở đặt phòng',
+  room: 'Mở trạng thái buồng phòng',
+  channel_incident: 'Xem lịch sử đồng bộ',
+  channel_job: 'Xem lịch sử đồng bộ',
+}
 const targetReasons = {
   unsupported: 'Chưa có liên kết trực tiếp cho loại hồ sơ này.',
   invalid: 'Mã hồ sơ trong thông báo không hợp lệ.',

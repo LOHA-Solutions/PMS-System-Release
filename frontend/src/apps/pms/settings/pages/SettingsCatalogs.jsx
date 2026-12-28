@@ -1,5 +1,5 @@
 import { emailInput, emailPattern } from '../../../../shared/lib/validation.js'
-import { catalogNumericInput } from './catalogForm.js'
+import { catalogNumericInput, plainNumber } from './catalogForm.js'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { Check, List, Pencil, Plus, RefreshCw, Save, Search, X } from 'lucide-react'
 import { getIntlLocale } from '../../../../shared/i18n/store.js'
@@ -9,6 +9,14 @@ import { usePms } from '../../data/usePms'
 import { money } from '../../data/model'
 import { useRevealActive } from '../../components/useRevealActive'
 import './SettingsCatalogs.css'
+
+const SOURCE_TYPES = {
+  'Travel Agency': 'Đại lý du lịch',
+  Corporate: 'Khách công ty',
+  OTA: 'OTA',
+  Direct: 'Khách trực tiếp',
+  Reference: 'Giới thiệu',
+}
 
 function CatalogSwitch({ active, disabled, label, onToggle }) {
   return (
@@ -156,7 +164,10 @@ export function MasterGrid({
   const openEditor = (event, row) => {
     if (busyRef.current || !canWrite) return
     rememberTrigger(event.currentTarget)
-    setDraft(row ? { ...row } : blank())
+    const next = row ? { ...row } : blank()
+    for (const field of fields)
+      if (field.type === 'number') next[field.key] = plainNumber(next[field.key])
+    setDraft(next)
     setNewOption(null)
     setEditing(Boolean(row))
     setError('')
@@ -623,7 +634,11 @@ export function BookingSources() {
   const openEditor = (event, row) => {
     if (working.current || !canWrite) return
     rememberTrigger(event.currentTarget)
-    setDraft(row ? { ...row, email: row.email || '' } : { name: '', commission: 0, email: '' })
+    setDraft(
+      row
+        ? { ...row, commission: plainNumber(row.commission), email: row.email || '' }
+        : { name: '', commission: 0, email: '' },
+    )
     setError('')
     setMessage('')
   }
@@ -718,7 +733,7 @@ export function BookingSources() {
         role="group"
         aria-label={tUi('common.type')}
       >
-        {['Travel Agency', 'Corporate', 'OTA', 'Direct', 'Reference'].map((type) => (
+        {Object.entries(SOURCE_TYPES).map(([type, label]) => (
           <button
             key={type}
             type="button"
@@ -732,7 +747,7 @@ export function BookingSources() {
               setMessage('')
             }}
           >
-            {type}
+            {labelUi(label)}
           </button>
         ))}
       </div>
@@ -749,7 +764,7 @@ export function BookingSources() {
             <div className="pms-catalog-editor-heading">
               <h3>
                 {tUi(draft.id ? 'settings.catalogEdit' : 'settings.catalogAdd')}
-                <span>{filterType}</span>
+                <span>{labelUi(SOURCE_TYPES[filterType])}</span>
               </h3>
               <button
                 type="button"
@@ -821,7 +836,7 @@ export function BookingSources() {
       )}
 
       <div className="pms-catalog-list-heading">
-        <span>{filterType}</span>
+        <span>{labelUi(SOURCE_TYPES[filterType])}</span>
         <span className="pms-catalog-results">
           {tUi('inventorySettings.results', {
             shown: filteredSources.length,
@@ -860,7 +875,7 @@ export function BookingSources() {
                   <td className="pms-catalog-name">{source.name}</td>
                   {showCommissionAndEmail && (
                     <>
-                      <td className="pms-catalog-number">{source.commission}%</td>
+                      <td className="pms-catalog-number">{plainNumber(source.commission)}%</td>
                       <td>{source.email || '—'}</td>
                     </>
                   )}

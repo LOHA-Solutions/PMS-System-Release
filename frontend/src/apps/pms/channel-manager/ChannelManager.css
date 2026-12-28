@@ -347,6 +347,9 @@
   font-size: 11px;
   line-height: 1.6;
 }
+.ota-booking-onboarding h2 {
+  scroll-margin-top: 16px;
+}
 .ota-booking-onboarding .ota-sync-action {
   padding-top: 0;
 }
@@ -802,6 +805,11 @@
   background: #edf4fa;
   border-color: #d7e5f1;
 }
+.ota-notice--warning {
+  color: #865918;
+  background: #fff8e8;
+  border-color: #f1e3be;
+}
 .ota-notice a {
   display: inline-flex;
   gap: 5px;
@@ -987,6 +995,15 @@
 }
 .ota-review-table .ota-result p {
   margin-top: 8px;
+}
+/* The ways to settle a booking stay in reach while the rest scrolls sideways. */
+@media (min-width: 681px) {
+  .ota-review-actions {
+    position: sticky;
+    right: 0;
+    background: #fff;
+    box-shadow: -1px 0 #edf1f5;
+  }
 }
 .ota-review-rooms {
   margin-top: 8px;
@@ -1222,6 +1239,10 @@
   }
   .ota-notice {
     flex-wrap: wrap;
+  }
+  /* The text keeps the first line to itself; a button moves below it. */
+  .ota-notice > span {
+    flex-basis: calc(100% - 28px);
   }
   .ota-notice a {
     margin-left: 20px;

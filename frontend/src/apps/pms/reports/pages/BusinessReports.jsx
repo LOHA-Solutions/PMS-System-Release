@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { BarChart3, CalendarDays, CircleDollarSign, Download, Info } from 'lucide-react'
 import { AccessLink } from '../../../../shared/components/AccessControl'
 import { downloadCsv } from '../../../../shared/lib/csv'
+import { nationalityLabel } from '../../../../shared/lib/nationalities.js'
 import { usePms } from '../../data/usePms'
 import { money } from '../../data/model'
 import { useReportPeriod } from './reportPeriod.js'
@@ -52,7 +53,7 @@ const discountNames = {
 }
 
 export default function BusinessReports({ report }) {
-  const { apiText } = useI18n()
+  const { apiText, intlLocale } = useI18n()
   const { settings, getBusinessReport, tenantId, authGeneration, workspaceRevision } = usePms()
   const navigate = useNavigate()
   // Own keys only: inherited names (toString, constructor, __proto__...) and disabled reports are unsupported.
@@ -115,10 +116,13 @@ export default function BusinessReports({ report }) {
     }
   }, [report, start, end, currency, valid, supported, getBusinessReport, requestKey])
 
+  // The exported file says the same as the screen.
+  const textOf = (value, key) =>
+    apiText(key === 'nationality' ? nationalityLabel(intlLocale, value) : value)
   const display = (value, key, isMoney) => {
     if (isMoney) return money(value, currency)
     if (key === 'date') return formatDate(value)
-    const displayed = key === 'kind' ? discountNames[value] || value : apiText(value)
+    const displayed = key === 'kind' ? discountNames[value] || value : textOf(value, key)
     return displayed || (value === 0 ? 0 : '—')
   }
   const exportRows = () =>
@@ -128,7 +132,7 @@ export default function BusinessReports({ report }) {
         ...(hasMoney ? ['Tiền tệ', 'Cơ sở tiền tệ'] : []),
       ],
       data.rows.map((row) => [
-        ...config.columns.map(([key]) => row[key] ?? ''),
+        ...config.columns.map(([key]) => textOf(row[key], key) ?? ''),
         ...(hasMoney ? [data.currency, data.basis] : []),
       ]),
       `bao-cao-${report}-${start}-${end}.csv`,

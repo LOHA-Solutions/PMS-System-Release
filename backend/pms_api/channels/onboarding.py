@@ -23,7 +23,8 @@ def require_reconciled(connection):
 
 
 def invalidate_inventory(connection):
-    if db.session.scalar(
+    # A publication that only lowers stock may still run: its next step sees the new revision.
+    if connection.inventory_reconciled_at is not None and db.session.scalar(
         select(ChannelJob.id)
         .where(
             ChannelJob.tenant_id == connection.tenant_id,
@@ -124,6 +125,7 @@ def validate_load(client, connection, channel_id, target=None):
 
 def onboarding_json(connection):
     from .routes import job_json
+    from .service import published_before
 
     if connection is None:
         return None
@@ -164,6 +166,7 @@ def onboarding_json(connection):
         "reconciledAt": connection.inventory_reconciled_at.isoformat()
         if connection.inventory_reconciled_at
         else None,
+        "onSale": published_before(tenant_id),
         "pendingBookings": pending,
         "reviewCount": reviews,
         "loads": [job_json(row) for row in loads],

@@ -860,7 +860,8 @@ class EditReservationView(CommonMethodView):
             raise ApiError(
                 409,
                 "channel_booking_requires_review",
-                "Thay đổi ngày, hạng/số phòng hoặc nguồn đặt phòng OTA cần được đối soát với kênh.",
+                "Ngày, loại phòng và nguồn của booking OTA lấy theo kênh bán. "
+                "Đổi trên trang quản trị của OTA, LOHA sẽ tự cập nhật.",
             )
         guests = resolve_guests(tenant_id, data, row)
         check_guest_capacity(tenant_id, rooms, guests)

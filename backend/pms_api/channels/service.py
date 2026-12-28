@@ -12,7 +12,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from urllib.parse import quote
 
 from flask import current_app, g
-from sqlalchemy import case, exists, func, select
+from sqlalchemy import case, exists, func, or_, select
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 from ..bookings.models import ReservationRoom
@@ -32,6 +32,7 @@ from .models import (
     ChannelJob,
     ChannelMapping,
     ChannelRevision,
+    ChannelSyncIncident,
 )
 
 ARI_KINDS = ("push_ari", "pause_mapping")
@@ -46,6 +47,8 @@ MAX_BACKOFF, OUTAGE_BACKOFF = 300, 60
 # Channex changes its own stock about two seconds after it announces an OTA booking;
 # publications compare again until this time has passed.
 SETTLE_SECONDS, SETTLE_PAUSE = 30, 15
+# Long enough to finish what made the hotel reconcile again, such as a new room type.
+RECONCILE_REMINDER = timedelta(minutes=15)
 # A publication that waits for one of these has not failed.
 WAITING_ERRORS = {"channel_bookings_pending", "channel_stock_settling"}
 # The hotel may not publish now; its nights are remembered until it may.
@@ -240,7 +243,12 @@ def changed_nights(entry, today):
     details, everything = entry.details or {}, [(today, today + timedelta(days=HORIZON_DAYS))]
     if entry.event == "reservation.updated" and details.get("stayChanged") is False:
         return []
-    if entry.event in {"channel.mapped", "channel.configured"} or (
+    # Until the hotel confirms its bookings, the OTAs only hear of rooms it sold or closed.
+    if entry.event in {
+        "channel.mapped",
+        "channel.configured",
+        "channel.inventory_reconciled",
+    } or (
         entry.event in {"master.saved", "master.toggled"}
         and entry.entity_type in {"rooms", "roomTypes"}
     ):
@@ -297,18 +305,34 @@ def request_publication(tenant_id, ranges):
         .limit(1)
     ):
         return
-    if connection.inventory_reconciled_at is not None and feature_enabled(
-        "OTA_SYNC", for_write=True
-    ):
+    if may_publish(connection) and feature_enabled("OTA_SYNC", for_write=True):
         try:
             queue_publication(tenant_id, connection.actor_id, ranges)
             return
         except ApiError as error:
             if error.code != "channel_queue_full":
                 raise
-    # Keep the change in this transaction under backpressure, before reconciliation and
-    # while the plan is expired: OTA bookings are still imported then.
+    # Keep the change in this transaction under backpressure, before the first reconciliation
+    # and while the plan is expired: OTA bookings are still imported then.
     remember_nights(connection, ranges)
+
+
+def published_before(tenant_id):
+    """Whether Channex already sells stock this hotel published."""
+    return db.session.scalar(
+        select(
+            exists().where(
+                ChannelJob.tenant_id == tenant_id,
+                ChannelJob.kind == "push_ari",
+                or_(ChannelJob.status == "succeeded", ChannelJob.error_code.in_(PARTIAL_ERRORS)),
+            )
+        )
+    )
+
+
+def may_publish(connection):
+    """A hotel on sale still takes rooms off the OTAs while it has to reconcile again."""
+    return connection.inventory_reconciled_at is not None or published_before(connection.tenant_id)
 
 
 def remember_nights(connection, ranges):
@@ -320,7 +344,7 @@ def remember_nights(connection, ranges):
 
 def drain_pending_ari(connection):
     first, last = connection.pending_ari_start, connection.pending_ari_end
-    if connection.inventory_reconciled_at is None or first is None:
+    if first is None or not may_publish(connection):
         return
     first = max(first, business_date(g.tenant))
     if first < last:
@@ -747,9 +771,6 @@ def wire_price(amount, currency):
 
 
 def ari_snapshot(tenant_id, connection, client, details):
-    from .onboarding import require_reconciled
-
-    require_reconciled(connection)
     days = publication_days(details)
     mappings = list(
         db.session.scalars(
@@ -1148,6 +1169,7 @@ def schedule_jobs(tenant_id):
                 if not entitlement(tenant_id)["blockedReason"]:
                     drain_pending_ari(connection)
                     schedule_baseline(tenant_id, connection)
+                    remind_to_reconcile(tenant_id, connection)
             except ApiError as error:
                 if error.code != "channel_queue_full":
                     raise
@@ -1162,7 +1184,7 @@ def schedule_jobs(tenant_id):
 
 
 def schedule_baseline(tenant_id, connection):
-    if connection.inventory_reconciled_at is None or not db.session.scalar(
+    if not may_publish(connection) or not db.session.scalar(
         select(ChannelMapping.id)
         .where(ChannelMapping.tenant_id == tenant_id, ChannelMapping.active.is_(True))
         .limit(1)
@@ -1175,6 +1197,25 @@ def schedule_baseline(tenant_id, connection):
         [(today, today + timedelta(days=HORIZON_DAYS))],
         f"daily:{today}",
     )
+
+
+def remind_to_reconcile(tenant_id, connection):
+    """New prices and rooms wait for the hotel, which may not have seen what changed."""
+    from .exceptions import RECONCILE_TASK, open_tasks, raise_task
+
+    since = connection.inventory_reconciled_at is None and db.session.scalar(
+        select(func.min(ChannelJob.completed_at)).where(
+            ChannelJob.tenant_id == tenant_id,
+            ChannelJob.kind == "push_ari",
+            ChannelJob.payload["stockOnly"].astext == connection.inventory_revision,
+        )
+    )
+    if (
+        since
+        and since < utcnow() - RECONCILE_REMINDER
+        and not open_tasks(tenant_id, ChannelSyncIncident.error_type == RECONCILE_TASK)
+    ):
+        raise_task(tenant_id, None, connection.inventory_revision, "Channex", RECONCILE_TASK)
 
 
 def known_refusal(tenant_id, job):
@@ -1243,7 +1284,11 @@ def _process_jobs(tenant_id, limit=10, *, schedule=False):
                 if ari_cooling:
                     ready = ready.where(ChannelJob.kind.not_in(ARI_KINDS))
                 if connection and connection.inventory_reconciled_at is None:
-                    ready = ready.where(ChannelJob.kind != "push_ari")
+                    held = ChannelJob.kind == "push_ari"
+                    if published_before(tenant_id):
+                        # Sales still lower stock; what someone asked to resend has to wait.
+                        held &= ChannelJob.payload["full"].astext.is_not(None)
+                    ready = ready.where(~held)
                 job = db.session.scalar(
                     ready.order_by(
                         # Import what the OTAs already sold before publishing stock, and

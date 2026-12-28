@@ -338,7 +338,7 @@ export default function BookingTabs({
     </div>
   )
   const collectFirst = collectBeforeCheckout && Number(booking.balance) > 0
-  const paymentForm = tab === 'thanhtoán' && (
+  const paymentForm = tab === 'thanhtoán' && booking.status !== 'CANCELLED' && (
     <form
       onSubmit={(e) => {
         e.preventDefault()
@@ -352,8 +352,7 @@ export default function BookingTabs({
           isParentPending?.() ||
           !canWrite ||
           Number(booking.balance) <= 0 ||
-          booking.status === 'CHECKED_OUT' ||
-          booking.status === 'CANCELLED'
+          booking.status === 'CHECKED_OUT'
         }
         style={{ border: 0, padding: 0, display: 'contents' }}
       >
@@ -548,10 +547,16 @@ export default function BookingTabs({
       )}
       {tab === 'thanhtoán' && (
         <>
-          <p>
-            {labelUi('Đã thanh toán:')} <strong>{money(booking.paid)}</strong> {labelUi('· Số dư:')}{' '}
-            <strong>{money(booking.balance)}</strong>
-          </p>
+          {booking.status === 'CANCELLED' ? (
+            <p>
+              {labelUi('Đã thu chưa hoàn')}: <strong>{money(booking.paid)}</strong>
+            </p>
+          ) : (
+            <p>
+              {labelUi('Đã thanh toán:')} <strong>{money(booking.paid)}</strong>{' '}
+              {labelUi('· Số dư:')} <strong>{money(booking.balance)}</strong>
+            </p>
+          )}
           <OtaPrepaidNotice booking={booking} />
           {collectFirst && paymentForm}
           {booking.status === 'IN_HOUSE' &&
