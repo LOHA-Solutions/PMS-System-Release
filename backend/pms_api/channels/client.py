@@ -9,10 +9,13 @@ import math
 import socket
 import ssl
 from http.client import HTTPException as HTTPClientError
+from time import sleep
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID
+
+from .ari_receipts import task_ids
 
 BASES = {
     "staging": "https://staging.channex.io/api/v1",
@@ -21,16 +24,28 @@ BASES = {
 MAX_RESPONSE = 2 * 1024 * 1024
 FEED_PAGES = 100
 DATE_FIELDS = {"date", "date_from", "date_to"}
-ARI_FIELDS = DATE_FIELDS | {"availability", "rate", "stop_sell"}
+# How the PMS sells every night. Sent each time, so that no limit from an earlier PMS stays.
+NO_LIMITS = {
+    "min_stay_arrival": 1,
+    "min_stay_through": 1,
+    "max_stay": 0,
+    "closed_to_arrival": False,
+    "closed_to_departure": False,
+}
+ARI_FIELDS = DATE_FIELDS | {"availability", "rate", "stop_sell"} | NO_LIMITS.keys()
+REQUEST_TIMEOUT_SECONDS = 5
+SINGLE_TIMEOUT_SECONDS = 15
+RETRY_DELAY_SECONDS = 5
+MAX_REQUEST_ATTEMPTS = 3
 
 
 class ProviderError(Exception):
     def __init__(
-        self, code, retryable=False, *, http_status=None, failure_type=None, retry_after=0
+        self, code, retryable=False, *, http_status=None, failure_type=None, retry_after=None
     ):
         self.code, self.retryable = code, retryable
         self.http_status, self.failure_type = http_status, failure_type
-        self.retry_after = retry_after
+        self.retry_after, self.request_attempts = retry_after, 1
         super().__init__(code)
 
 
@@ -49,7 +64,7 @@ def remote_id(value):
 
 
 def wait_seconds(headers):
-    """Seconds Channex asks to wait after a 429; at most the hour of its longest short limit."""
+    """Seconds Channex asks to wait; at most the hour of its longest short limit."""
     value = str((headers or {}).get("Retry-After") or "")
     return min(int(value), 3600) if value.isascii() and value.isdigit() else 0
 
@@ -74,6 +89,8 @@ class ChannexClient:
             raise ProviderError("credentials_unavailable")
         self.base, self.api_key = BASES[environment], api_key
         self.transport = transport or build_opener(NoRedirect())
+        # Background work retries whole operations from current PMS state instead.
+        self.retry_requests = True
 
     def _request(
         self,
@@ -85,7 +102,54 @@ class ChannexClient:
         allow_async=False,
         allow_empty=False,
         allow_warnings=False,
-        timeout=15,
+        timeout=None,
+    ):
+        """Someone who waits for the answer gets short attempts; other calls are made once.
+
+        Creation/action POSTs have no provider idempotency key: their callers reconcile an
+        uncertain result. The worker repeats whole jobs from the current PMS state instead.
+        """
+        repeatable = method in {"GET", "HEAD", "PUT", "DELETE"} or (
+            method == "POST" and path.endswith("/check_readiness")
+        )
+        attempts = (
+            MAX_REQUEST_ATTEMPTS if repeatable and self.retry_requests and timeout is None else 1
+        )
+        for attempt in range(1, attempts + 1):
+            try:
+                return self._request_once(
+                    method,
+                    path,
+                    body,
+                    query,
+                    allow_async=allow_async,
+                    allow_empty=allow_empty,
+                    allow_warnings=allow_warnings,
+                    timeout=REQUEST_TIMEOUT_SECONDS
+                    if attempts > 1
+                    else timeout or SINGLE_TIMEOUT_SECONDS,
+                )
+            except ProviderError as error:
+                error.request_attempts = attempt
+                if (
+                    not error.retryable
+                    or attempt == attempts
+                    or (error.retry_after or 0) > RETRY_DELAY_SECONDS
+                ):
+                    raise
+                sleep(RETRY_DELAY_SECONDS)
+
+    def _request_once(
+        self,
+        method,
+        path,
+        body,
+        query,
+        *,
+        allow_async,
+        allow_empty,
+        allow_warnings,
+        timeout,
     ):
         url = self.base + path + ("?" + urlencode(query) if query else "")
         raw = json.dumps(body, allow_nan=False).encode() if body is not None else None
@@ -141,7 +205,7 @@ class ChannexClient:
                 code,
                 error.code == 429 or error.code >= 500,
                 http_status=error.code,
-                retry_after=wait_seconds(error.headers) if error.code == 429 else 0,
+                retry_after=wait_seconds(error.headers) or None,
             ) from None
         except (URLError, TimeoutError, socket.timeout, OSError, HTTPClientError) as error:
             reason = error.reason if isinstance(error, URLError) else error
@@ -392,7 +456,10 @@ class ChannexClient:
         return result
 
     def push(self, resource, values):
-        """Channex stores the valid rows and refuses the others; return the refused fields."""
+        """Channex stores the valid rows and refuses the others.
+
+        Returns the refused fields and the ids of the tasks that store the rest.
+        """
         result = self._request("POST", resource, {"values": values}, allow_warnings=True)
         warnings = result.get("meta", {}).get("warnings") or []
         refused = set()
@@ -400,7 +467,10 @@ class ChannexClient:
             reasons = item.get("warning") if isinstance(item, dict) else None
             fields = set(reasons) if isinstance(reasons, dict) else set()
             refused |= fields if fields and fields <= ARI_FIELDS else {"other"}
-        return refused
+        try:
+            return refused, task_ids(result)
+        except ValueError, TypeError:
+            return refused, []  # Only receipts for the history; what is stored is read back.
 
     def push_availability(self, values):
         return self.push("/availability", values)
@@ -418,7 +488,9 @@ class ChannexClient:
                 "filter[property_id]": remote_id(property_id),
                 "filter[date][gte]": start,
                 "filter[date][lte]": end,
-                "filter[restrictions]": "rate,stop_sell,stop_sell_manual",
+                "filter[restrictions]": ",".join(
+                    ("rate", "stop_sell", "stop_sell_manual", *NO_LIMITS)
+                ),
             },
         )
         if not isinstance(result.get("data"), dict):

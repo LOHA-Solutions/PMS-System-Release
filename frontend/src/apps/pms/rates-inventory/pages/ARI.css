@@ -13,6 +13,13 @@
   min-height: 0;
   color: var(--text-primary, #122b44);
 }
+.ari-price-caption {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-secondary, #56677a);
+  font-size: 9px;
+  font-weight: 400;
+}
 
 .pms-content:has(> .ari-page) {
   display: flex;
@@ -235,9 +242,9 @@
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   min-width: 0;
-  padding: 7px 11px;
+  padding: 2px 5px;
   border-inline-end: 1px solid var(--ari-line);
   background: var(--ari-surface);
 }
@@ -251,6 +258,45 @@
 
 .ari-room-type {
   justify-content: space-between;
+}
+
+.ari-type-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.ari-type-toggle > svg {
+  flex: 0 0 auto;
+}
+.ari-type-toggle:focus-visible {
+  outline: 2px solid #086ab4;
+  outline-offset: -2px;
+  border-radius: 3px;
+}
+.ari-type-name {
+  flex: 1;
+}
+.ari-type-price {
+  flex: 0 1 auto;
+  font-weight: 500;
+  color: var(--ari-muted);
+}
+.ari-type-toggle[aria-expanded='true'] .ari-type-chevron {
+  transform: rotate(90deg);
+}
+.ari-toggle-all {
+  font-weight: 650;
+  font-size: 11px;
 }
 
 .ari-room-type span,
@@ -270,6 +316,24 @@
   display: grid;
   grid-template-columns: repeat(var(--ari-days), minmax(0, 1fr));
   min-width: 0;
+}
+
+.ari-day {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.ari-page .ari-day:hover {
+  box-shadow: inset 0 0 0 1px #8bbbe1;
+}
+.ari-page .ari-day:focus-visible,
+.ari-page .ari-day.ari-cell-selected {
+  outline: 2px solid var(--ari-blue);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 2px #b7d5ec;
 }
 
 .ari-date-cell,
@@ -327,7 +391,7 @@
 }
 
 .ari-room-row {
-  min-height: 48px;
+  min-height: 35px;
 }
 
 .ari-room-caption strong {
@@ -421,6 +485,8 @@
 }
 
 .ari-booking-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -428,6 +494,7 @@
 }
 
 .ari-balance-icon {
+  flex-shrink: 0;
   color: #87520d;
 }
 
@@ -454,6 +521,181 @@
   margin: 0;
   padding: 12px;
   color: var(--ari-muted);
+  font-size: 13px;
+}
+
+.ari-cell-popover {
+  position: fixed;
+  z-index: 1000;
+  display: grid;
+  gap: 12px;
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  box-sizing: border-box;
+  padding: 14px;
+  overflow: auto;
+  border: 1px solid var(--border-color, #dce5ee);
+  border-radius: 10px;
+  background: var(--bg-surface, #fff);
+  color: var(--text-primary, #122b44);
+  box-shadow: 0 12px 36px #102c4b30;
+  font: inherit;
+  font-size: 13px;
+}
+.ari-cell-popover header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 10px;
+}
+.ari-cell-popover h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+.ari-cell-popover p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ari-cell-popover header p,
+.ari-cell-status {
+  color: var(--text-secondary, #56677a);
+}
+.ari-cell-popover button,
+.ari-room-block-form button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-color, #dce5ee);
+  border-radius: 6px;
+  background: var(--bg-surface, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ari-cell-popover .ari-cell-close {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  min-height: 32px;
+  width: 32px;
+  padding: 4px;
+}
+.ari-cell-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.ari-cell-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.ari-cell-popover .ari-cell-book {
+  border-color: #086ab4;
+  background: #086ab4;
+  color: #fff;
+}
+.ari-cell-popover .ari-cell-lock,
+.ari-room-block-form .ari-cell-lock {
+  border-color: #b42332;
+  background: #b42332;
+  color: #fff;
+}
+.ari-cell-popover button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.ari-cell-popover :focus-visible {
+  outline: 2px solid #086ab4;
+  outline-offset: 2px;
+}
+.ari-cell-popover .ari-cell-booking-info,
+.ari-cell-block-info {
+  display: grid;
+  gap: 5px;
+  padding: 10px;
+  background: #f3f7fb;
+  text-align: start;
+}
+.ari-cell-popover .ari-cell-booking-info span {
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.ari-cell-block-info {
+  border-radius: 6px;
+  background: #f1f3f5;
+}
+.ari-room-block-form > p {
+  margin: 0 0 16px;
+}
+.ari-room-block-form fieldset {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ari-room-block-form label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ari-room-block-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 10px;
+  border: 1px solid var(--border-color, #dce5ee);
+  border-radius: 6px;
+  background: var(--bg-surface, #fff);
+  color: inherit;
+  font: inherit;
+}
+.ari-room-block-form .date-input-control {
+  width: 100%;
+}
+.ari-room-block-form .date-input-control > input[type='text'] {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color, #dce5ee);
+  border-radius: 6px;
+  background: var(--bg-surface, #fff);
+  color: inherit;
+  font: inherit;
+}
+.ari-room-block-form .date-input-control > .date-input-picker {
+  min-height: 32px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+}
+.ari-room-block-form fieldset > p {
+  margin: 0;
+  color: var(--text-secondary, #56677a);
+  font-size: 12px;
+}
+.ari-block-form-actions {
+  display: flex;
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ari-cell-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #acd5c5;
+  border-radius: 8px;
+  background: #e7f4ef;
+  color: #174737;
   font-size: 13px;
 }
 
@@ -516,8 +758,14 @@
     min-height: 44px;
   }
 
+  .ari-room-row,
+  .ari-cell-actions button {
+    min-height: 44px;
+  }
+
   .ari-search input,
-  .ari-room-type-filter {
+  .ari-room-type-filter,
+  .ari-room-block-form textarea {
     font-size: 16px;
   }
 }

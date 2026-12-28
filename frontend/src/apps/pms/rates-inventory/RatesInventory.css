@@ -1,4 +1,7 @@
 .pms-rates-page {
+  --pms-control-height: 32px;
+  --pms-control-radius: 6px;
+  --pms-control-font-size: 12px;
   --rates-soft: #f3f7fb;
   --rates-green: #06704b;
   --rates-amber: #8d5708;
@@ -99,7 +102,7 @@
   gap: 8px;
 }
 .pms-rates-page .domain-panel {
-  padding: 16px;
+  padding: 8px;
   overflow: visible;
 }
 .pms-rates-page .rates-table-panel {
@@ -261,6 +264,76 @@
 .pms-rates-page input,
 .pms-rates-page select {
   font-size: 13px;
+}
+.pms-rates-page.pms-domain-page
+  :is(
+    input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not(.date-input-native),
+    select
+  ) {
+  min-height: var(--pms-control-height);
+  padding: 5px 8px;
+  font-size: var(--pms-control-font-size);
+  line-height: 20px;
+}
+.pms-rates-page.pms-domain-page label {
+  gap: 3px;
+  font-size: 11px;
+}
+.pms-rates-page.pms-domain-page .domain-fields {
+  gap: 6px 8px;
+  margin-bottom: 8px;
+}
+.pms-rates-page.pms-domain-page .domain-fields > label {
+  flex: 0 1 180px;
+}
+.pms-rates-page.pms-domain-page .rates-filters {
+  padding: 10px 12px;
+}
+.pms-rates-page.pms-domain-page .rates-filters .rates-period-actions > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--pms-control-height);
+  padding: 5px 8px;
+}
+.pms-rates-page.pms-domain-page .date-input-control {
+  width: 100%;
+}
+.pms-rates-page.pms-domain-page .date-input-control > .date-input-picker {
+  width: 28px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0;
+}
+.pms-rates-page.pms-domain-page .rates-stock {
+  padding: 1px 5px;
+  margin-bottom: 4px;
+  line-height: 16px;
+}
+.pms-rates-page.pms-domain-page .rates-day-options {
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.pms-rates-page.pms-domain-page .rates-day-options > label {
+  padding: 4px 6px;
+}
+@media (max-width: 700px), (pointer: coarse) {
+  .pms-rates-page {
+    --pms-control-height: 40px;
+    --pms-control-font-size: 16px;
+  }
+  .pms-rates-page.pms-domain-page .date-input-control > .date-input-picker {
+    width: 36px;
+    min-height: 36px;
+    height: 36px;
+  }
+  .pms-rates-page.pms-domain-page .domain-fields > label {
+    flex: 1 1 160px;
+  }
+  .pms-rates-page.pms-domain-page .rates-day-options > label {
+    min-height: 40px;
+    justify-content: center;
+  }
 }
 .pms-rates-page fieldset {
   padding: 0;

@@ -3,7 +3,7 @@
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from flask import g
+from flask import g, request
 from itsdangerous import BadData, URLSafeTimedSerializer
 from sqlalchemy import func, select, tuple_
 
@@ -136,12 +136,29 @@ def cursor_state(tenant_id, size, filters, timezone, token):
         ) from None
 
 
+def serialize_jobs(tenant_id, rows):
+    from .routes import connection, job_json
+
+    items = [job_json(row) for row in rows]
+    # Heartbeats are system-only telemetry. Do not query or elevate scope for hotel users.
+    if (request.endpoint or "").startswith("channels.support_") and any(
+        row.status == "queued" for row in rows
+    ):
+        from .queue_admin import waiting_reason, worker_status
+
+        now = utcnow()
+        config = connection(tenant_id)
+        worker = worker_status(tenant_id, now)
+        for row, item in zip(rows, items, strict=True):
+            if row.status == "queued":
+                item["waitingReason"] = waiting_reason(row, config, now, worker)
+    return items
+
+
 class JobsView(CommonMethodView):
     @staticmethod
     @require_channel_access("channels.view")
     def dispatch_request(tenant_id):
-        from .routes import job_json
-
         args, size, filters, start, end = history_query()
         zone = ZoneInfo((g.tenant.settings or {}).get("timezone", "Asia/Ho_Chi_Minh"))
         signer, state = cursor_state(tenant_id, size, filters, zone.key, args.get("cursor"))
@@ -184,7 +201,7 @@ class JobsView(CommonMethodView):
                 }
             )
         return {
-            "items": [job_json(row) for row in items],
+            "items": serialize_jobs(tenant_id, items),
             "pagination": {
                 "page": state["page"],
                 "pageSize": size,
@@ -202,7 +219,6 @@ class JobDetailView(CommonMethodView):
     @require_channel_access("channels.view")
     def dispatch_request(tenant_id, job_id):
         from ..admin.channex_remote import query_values
-        from .routes import job_json
 
         query_values(set())
         row = db.session.scalar(
@@ -210,4 +226,4 @@ class JobDetailView(CommonMethodView):
         )
         if row is None:
             raise ApiError(404, "not_found", "Không tìm thấy tác vụ.")
-        return {**job_json(row), "availableAt": row.available_at.isoformat()}
+        return {**serialize_jobs(tenant_id, [row])[0], "availableAt": row.available_at.isoformat()}

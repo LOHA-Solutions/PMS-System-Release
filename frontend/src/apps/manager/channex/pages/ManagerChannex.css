@@ -1,12 +1,26 @@
 .manager-channex,
 .channex-property {
   display: grid;
-  gap: 20px;
+  gap: 12px;
   min-width: 0;
 }
 .channex-hotel-picker .channex-section-heading {
   justify-content: flex-end;
   padding: 16px;
+}
+.channex-hotel-picker.is-selected {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 10px 14px;
+}
+.channex-hotel-picker.is-selected .channex-section-heading {
+  order: 2;
+  padding: 0;
+}
+.channex-hotel-picker.is-selected .channex-hotel-controls {
+  flex: 1;
+  padding: 0;
 }
 .channex-hotel-controls {
   display: flex;

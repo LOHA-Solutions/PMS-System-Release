@@ -1,3 +1,4 @@
+import FormDialog from '../../components/FormDialog.jsx'
 import { decimalInput } from '../../../../shared/lib/number.js'
 import { formatDate } from '../../../../shared/lib/date.js'
 import DateInput from '../../../../shared/components/DateInput.jsx'
@@ -389,335 +390,337 @@ function CommissionPage({ pms }) {
 
       {form && (
         <section className="domain-panel" aria-labelledby="commission-form-title">
-          <form onSubmit={submit} aria-busy={busy}>
-            <h2 id="commission-form-title">
-              {labelUi(formTitles[form.mode])} · {form.record.guestName}
-            </h2>
-            <p>
-              {form.record.bookingId} · {form.record.sourceName}
-            </p>
-            {form.mode === 'settle' && selected?.needsReview && (
-              <p role="alert" className="domain-error">
-                {labelUi(
-                  'Lưu trú có chiết khấu hóa đơn chưa phân bổ hoặc điều chỉnh sau trả phòng. Chốt lưu cơ sở báo giá để đối soát; hệ thống chặn chi hoa hồng.',
-                )}
+          <FormDialog title={formTitles[form.mode]} busy={busy} error={error} onClose={close}>
+            <form onSubmit={submit} aria-busy={busy}>
+              <h2 id="commission-form-title">
+                {labelUi(formTitles[form.mode])} · {form.record.guestName}
+              </h2>
+              <p>
+                {form.record.bookingId} · {form.record.sourceName}
               </p>
-            )}
-            {error && (
-              <p role="alert" className="domain-error">
-                {error}
-              </p>
-            )}
-            {loading ? (
-              <p role="status">{labelUi('Đang cập nhật số liệu…')}</p>
-            ) : !selected ? (
-              <p role="alert" className="domain-error">
-                {labelUi(
-                  'Khoản này không còn trong danh sách hiện tại. Đóng biểu mẫu để kiểm tra lại.',
-                )}
-              </p>
-            ) : (
-              form.mode !== 'review' &&
-              blocked && (
+              {form.mode === 'settle' && selected?.needsReview && (
                 <p role="alert" className="domain-error">
-                  {selected.needsReview || selected.status === 'NEEDS_REVIEW'
-                    ? labelUi(
-                        'Lưu trú có chiết khấu hóa đơn chưa phân bổ hoặc điều chỉnh sau trả phòng. Cần đối soát; hệ thống chặn chi thêm.',
-                      )
-                    : labelUi('Khoản hoa hồng đã được chi đủ.')}
+                  {labelUi(
+                    'Lưu trú có chiết khấu hóa đơn chưa phân bổ hoặc điều chỉnh sau trả phòng. Chốt lưu cơ sở báo giá để đối soát; hệ thống chặn chi hoa hồng.',
+                  )}
                 </p>
-              )
-            )}
-            <fieldset
-              disabled={busy || !canWrite}
-              style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
-            >
-              {form.mode === 'review' ? (
-                <>
-                  {!form.preview && (
-                    <p role={form.previewError ? 'alert' : 'status'}>
-                      {form.previewError || 'Đang tải cơ sở đối soát…'}
-                      {form.previewError && (
+              )}
+              {error && (
+                <p role="alert" className="domain-error">
+                  {error}
+                </p>
+              )}
+              {loading ? (
+                <p role="status">{labelUi('Đang cập nhật số liệu…')}</p>
+              ) : !selected ? (
+                <p role="alert" className="domain-error">
+                  {labelUi(
+                    'Khoản này không còn trong danh sách hiện tại. Đóng biểu mẫu để kiểm tra lại.',
+                  )}
+                </p>
+              ) : (
+                form.mode !== 'review' &&
+                blocked && (
+                  <p role="alert" className="domain-error">
+                    {selected.needsReview || selected.status === 'NEEDS_REVIEW'
+                      ? labelUi(
+                          'Lưu trú có chiết khấu hóa đơn chưa phân bổ hoặc điều chỉnh sau trả phòng. Cần đối soát; hệ thống chặn chi thêm.',
+                        )
+                      : labelUi('Khoản hoa hồng đã được chi đủ.')}
+                  </p>
+                )
+              )}
+              <fieldset
+                disabled={busy || !canWrite}
+                style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+              >
+                {form.mode === 'review' ? (
+                  <>
+                    {!form.preview && (
+                      <p role={form.previewError ? 'alert' : 'status'}>
+                        {form.previewError || 'Đang tải cơ sở đối soát…'}
+                        {form.previewError && (
+                          <button
+                            type="button"
+                            onClick={(event) => open('review', form.record, event)}
+                          >
+                            {tUi('common.retry')}
+                          </button>
+                        )}
+                      </p>
+                    )}
+                    {form.preview && (
+                      <>
                         <button
                           type="button"
+                          disabled={busy}
                           onClick={(event) => open('review', form.record, event)}
                         >
-                          {tUi('common.retry')}
+                          Tải lại bản xem trước
                         </button>
-                      )}
-                    </p>
-                  )}
-                  {form.preview && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={(event) => open('review', form.record, event)}
-                      >
-                        Tải lại bản xem trước
-                      </button>
-                      <p>
-                        Tiền phòng theo giá đêm:{' '}
-                        <strong>{money(form.preview.roomSubtotal, form.record.currency)}</strong>.
-                        Phân bổ rõ phần phí/giảm giá thuộc tiền phòng; dịch vụ và thuế không tính
-                        hoa hồng.
-                      </p>
-                      {form.preview.blockedByOta && (
-                        <p role="alert" className="domain-error">
-                          Cần xử lý booking OTA đang chờ trước khi đối soát hoa hồng.
-                        </p>
-                      )}
-                      <div className="domain-fields">
-                        {form.preview.charges.map((line) =>
-                          line.allocatable ? (
-                            <label key={line.id}>
-                              {line.description} · {money(line.amount, form.record.currency)}
-                              <span>Phần thuộc tiền phòng</span>
-                              <input
-                                aria-label={`Phần tiền phòng ${line.description}`}
-                                type="text"
-                                inputMode="decimal"
-                                pattern="-?[0-9]{1,15}([.][0-9]{1,4})?"
-                                maxLength={21}
-                                min={Number(line.amount) < 0 ? line.amount : '0'}
-                                max={Number(line.amount) > 0 ? line.amount : '0'}
-                                required
-                                value={form.allocations[line.id]}
-                                onChange={(event) =>
-                                  change('allocations', {
-                                    ...form.allocations,
-                                    [line.id]: event.target.value,
-                                  })
-                                }
-                              />
-                            </label>
-                          ) : (
-                            <p key={line.id}>
-                              {line.description}: {money(line.amount, form.record.currency)} · Không
-                              tính hoa hồng.
-                            </p>
-                          ),
-                        )}
-                      </div>
-                      {!!form.preview.refunds.length && (
                         <p>
-                          Đã hoàn cho khách:{' '}
-                          {form.preview.refunds
-                            .map((refund) => money(refund.amount, form.record.currency))
-                            .join(', ')}
-                          . Đối chiếu với khoản giảm tiền tương ứng; không trừ hai lần.
+                          Tiền phòng theo giá đêm:{' '}
+                          <strong>{money(form.preview.roomSubtotal, form.record.currency)}</strong>.
+                          Phân bổ rõ phần phí/giảm giá thuộc tiền phòng; dịch vụ và thuế không tính
+                          hoa hồng.
                         </p>
-                      )}
-                      {form.record.calculationBasis === 'provider_amount' ? (
+                        {form.preview.blockedByOta && (
+                          <p role="alert" className="domain-error">
+                            Cần xử lý booking OTA đang chờ trước khi đối soát hoa hồng.
+                          </p>
+                        )}
+                        <div className="domain-fields">
+                          {form.preview.charges.map((line) =>
+                            line.allocatable ? (
+                              <label key={line.id}>
+                                {line.description} · {money(line.amount, form.record.currency)}
+                                <span>Phần thuộc tiền phòng</span>
+                                <input
+                                  aria-label={`Phần tiền phòng ${line.description}`}
+                                  type="text"
+                                  inputMode="decimal"
+                                  pattern="-?[0-9]{1,15}([.][0-9]{1,4})?"
+                                  maxLength={21}
+                                  min={Number(line.amount) < 0 ? line.amount : '0'}
+                                  max={Number(line.amount) > 0 ? line.amount : '0'}
+                                  required
+                                  value={form.allocations[line.id]}
+                                  onChange={(event) =>
+                                    change('allocations', {
+                                      ...form.allocations,
+                                      [line.id]: event.target.value,
+                                    })
+                                  }
+                                />
+                              </label>
+                            ) : (
+                              <p key={line.id}>
+                                {line.description}: {money(line.amount, form.record.currency)} ·
+                                Không tính hoa hồng.
+                              </p>
+                            ),
+                          )}
+                        </div>
+                        {!!form.preview.refunds.length && (
+                          <p>
+                            Đã hoàn cho khách:{' '}
+                            {form.preview.refunds
+                              .map((refund) => money(refund.amount, form.record.currency))
+                              .join(', ')}
+                            . Đối chiếu với khoản giảm tiền tương ứng; không trừ hai lần.
+                          </p>
+                        )}
+                        {form.record.calculationBasis === 'provider_amount' ? (
+                          <label>
+                            Hoa hồng OTA đã xác nhận ({form.record.currency})
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              pattern="[0-9]{1,15}([.][0-9]{1,4})?"
+                              maxLength={20}
+                              min="0"
+                              step="0.0001"
+                              required
+                              value={form.providerAmount}
+                              onChange={(event) => change('providerAmount', event.target.value)}
+                            />
+                          </label>
+                        ) : (
+                          <p>
+                            Giữ tỷ lệ đã chốt: <strong>{form.record.percent}%</strong>. Hệ thống
+                            tính lại trên tiền phòng sau phân bổ.
+                          </p>
+                        )}
                         <label>
-                          Hoa hồng OTA đã xác nhận ({form.record.currency})
-                          <input
-                            type="text"
-                            inputMode="decimal"
-                            pattern="[0-9]{1,15}([.][0-9]{1,4})?"
-                            maxLength={20}
-                            min="0"
-                            step="0.0001"
+                          Lý do và kết quả đối soát
+                          <textarea
                             required
-                            value={form.providerAmount}
-                            onChange={(event) => change('providerAmount', event.target.value)}
+                            maxLength={1000}
+                            value={form.reason}
+                            onChange={(event) => change('reason', event.target.value)}
                           />
                         </label>
-                      ) : (
-                        <p>
-                          Giữ tỷ lệ đã chốt: <strong>{form.record.percent}%</strong>. Hệ thống tính
-                          lại trên tiền phòng sau phân bổ.
-                        </p>
-                      )}
-                      <label>
-                        Lý do và kết quả đối soát
-                        <textarea
-                          required
-                          maxLength={1000}
-                          value={form.reason}
-                          onChange={(event) => change('reason', event.target.value)}
-                        />
-                      </label>
-                    </>
-                  )}
-                </>
-              ) : form.mode === 'settle' ? (
-                <>
-                  {form.record.calculationBasis === 'provider_amount' ? (
-                    <p>
-                      {labelUi('Theo số tiền OTA')}:{' '}
-                      <strong>{money(form.record.providerAmount, form.record.currency)}</strong>
-                    </p>
-                  ) : form.record.missingRate ? (
-                    <>
-                      <p>
-                        {labelUi(
-                          'Đặt phòng cũ chưa lưu tỷ lệ hoa hồng. Nhập tỷ lệ đã xác nhận với nguồn đặt phòng trước khi chốt.',
-                        )}
-                      </p>
-                      <div className="domain-fields">
-                        <label>
-                          {labelUi('Tỷ lệ hoa hồng (%)')}
-                          <input
-                            autoFocus
-                            type="text"
-                            inputMode="decimal"
-                            pattern="[0-9]{1,15}([.][0-9]{1,4})?"
-                            maxLength={20}
-                            required
-                            min="0"
-                            max="100"
-                            step="0.0001"
-                            value={form.legacyPercent}
-                            onChange={(event) => change('legacyPercent', event.target.value)}
-                          />
-                        </label>
-                      </div>
-                      <label
-                        style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}
-                      >
-                        <input
-                          type="checkbox"
-                          required
-                          checked={form.confirmLegacyRate}
-                          onChange={(event) => change('confirmLegacyRate', event.target.checked)}
-                          style={{ width: 'auto', minHeight: 0 }}
-                        />
-                        {labelUi('Tôi xác nhận tỷ lệ hoa hồng cho đặt phòng cũ này.')}
-                      </label>
-                    </>
-                  ) : (
-                    <p>
-                      {labelUi('Tỷ lệ đã lưu khi đặt phòng:')}{' '}
-                      <strong>{form.record.percent}%</strong>
-                      {labelUi(
-                        '. Hệ thống tính và lưu tiền phòng sau giảm giá tại thời điểm chốt.',
-                      )}
-                    </p>
-                  )}
-                </>
-              ) : (
-                <>
-                  <p>
-                    {labelUi('Cơ sở đã chốt:')}{' '}
-                    {form.record.calculationBasis === 'provider_amount' ? (
-                      labelUi('Theo số tiền OTA')
-                    ) : (
-                      <>
-                        <strong>{money(form.record.roomNet, form.record.currency)}</strong> ×{' '}
-                        {form.record.percent}%
                       </>
                     )}
-                    . Hoa hồng: <strong>{money(form.record.amount, form.record.currency)}</strong>.{' '}
-                    {form.mode === 'recover' ? 'Cần thu hồi' : 'Còn phải chi'}:{' '}
-                    <strong>
-                      {money(
-                        form.mode === 'recover'
-                          ? (selected?.recoveryDue ?? form.record.recoveryDue)
-                          : (selected?.balance ?? form.record.balance),
-                        form.record.currency,
+                  </>
+                ) : form.mode === 'settle' ? (
+                  <>
+                    {form.record.calculationBasis === 'provider_amount' ? (
+                      <p>
+                        {labelUi('Theo số tiền OTA')}:{' '}
+                        <strong>{money(form.record.providerAmount, form.record.currency)}</strong>
+                      </p>
+                    ) : form.record.missingRate ? (
+                      <>
+                        <p>
+                          {labelUi(
+                            'Đặt phòng cũ chưa lưu tỷ lệ hoa hồng. Nhập tỷ lệ đã xác nhận với nguồn đặt phòng trước khi chốt.',
+                          )}
+                        </p>
+                        <div className="domain-fields">
+                          <label>
+                            {labelUi('Tỷ lệ hoa hồng (%)')}
+                            <input
+                              autoFocus
+                              type="text"
+                              inputMode="decimal"
+                              pattern="[0-9]{1,15}([.][0-9]{1,4})?"
+                              maxLength={20}
+                              required
+                              min="0"
+                              max="100"
+                              step="0.0001"
+                              value={form.legacyPercent}
+                              onChange={(event) => change('legacyPercent', event.target.value)}
+                            />
+                          </label>
+                        </div>
+                        <label
+                          style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}
+                        >
+                          <input
+                            type="checkbox"
+                            required
+                            checked={form.confirmLegacyRate}
+                            onChange={(event) => change('confirmLegacyRate', event.target.checked)}
+                            style={{ width: 'auto', minHeight: 0 }}
+                          />
+                          {labelUi('Tôi xác nhận tỷ lệ hoa hồng cho đặt phòng cũ này.')}
+                        </label>
+                      </>
+                    ) : (
+                      <p>
+                        {labelUi('Tỷ lệ đã lưu khi đặt phòng:')}{' '}
+                        <strong>{form.record.percent}%</strong>
+                        {labelUi(
+                          '. Hệ thống tính và lưu tiền phòng sau giảm giá tại thời điểm chốt.',
+                        )}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      {labelUi('Cơ sở đã chốt:')}{' '}
+                      {form.record.calculationBasis === 'provider_amount' ? (
+                        labelUi('Theo số tiền OTA')
+                      ) : (
+                        <>
+                          <strong>{money(form.record.roomNet, form.record.currency)}</strong> ×{' '}
+                          {form.record.percent}%
+                        </>
                       )}
-                    </strong>
-                    .
-                  </p>
-                  <div className="domain-fields">
-                    <label>
-                      Số tiền ({form.record.currency})
-                      <input
-                        autoFocus
-                        type="text"
-                        inputMode="decimal"
-                        pattern="[0-9]{1,15}([.][0-9]{1,4})?"
-                        maxLength={20}
-                        required
-                        min="0.0001"
-                        max={
+                      . Hoa hồng: <strong>{money(form.record.amount, form.record.currency)}</strong>
+                      . {form.mode === 'recover' ? 'Cần thu hồi' : 'Còn phải chi'}:{' '}
+                      <strong>
+                        {money(
                           form.mode === 'recover'
                             ? (selected?.recoveryDue ?? form.record.recoveryDue)
-                            : (selected?.balance ?? form.record.balance)
-                        }
-                        step="0.0001"
-                        value={form.amount}
-                        onChange={(event) => change('amount', event.target.value)}
+                            : (selected?.balance ?? form.record.balance),
+                          form.record.currency,
+                        )}
+                      </strong>
+                      .
+                    </p>
+                    <div className="domain-fields">
+                      <label>
+                        Số tiền ({form.record.currency})
+                        <input
+                          autoFocus
+                          type="text"
+                          inputMode="decimal"
+                          pattern="[0-9]{1,15}([.][0-9]{1,4})?"
+                          maxLength={20}
+                          required
+                          min="0.0001"
+                          max={
+                            form.mode === 'recover'
+                              ? (selected?.recoveryDue ?? form.record.recoveryDue)
+                              : (selected?.balance ?? form.record.balance)
+                          }
+                          step="0.0001"
+                          value={form.amount}
+                          onChange={(event) => change('amount', event.target.value)}
+                        />
+                      </label>
+                      <label>
+                        {form.mode === 'recover' ? 'Quỹ nhận lại' : labelUi('Quỹ chi')}
+                        <select
+                          required
+                          value={form.fundId}
+                          onChange={(event) => change('fundId', event.target.value)}
+                        >
+                          <option value="">{labelUi('Chọn quỹ')}</option>
+                          {activeFunds.map((fund) => (
+                            <option key={fund.id} value={fund.id}>
+                              {fund.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        {form.mode === 'recover' ? 'Danh mục thu' : labelUi('Danh mục chi')}
+                        <select
+                          value={form.categoryId}
+                          onChange={(event) => change('categoryId', event.target.value)}
+                        >
+                          <option value="">{labelUi('Chưa phân loại')}</option>
+                          {expenseCategories.map((category) => (
+                            <option key={category.id} value={category.id}>
+                              {category.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                    {!activeFunds.length && (
+                      <p role="alert" className="domain-error">
+                        Chưa có quỹ đang hoạt động bằng {form.record.currency} để chi hoa hồng.
+                      </p>
+                    )}
+                    <label>
+                      {tUi('common.notes')}
+                      <textarea
+                        required={form.mode === 'recover'}
+                        maxLength={500}
+                        value={form.note}
+                        onChange={(event) => change('note', event.target.value)}
                       />
                     </label>
-                    <label>
-                      {form.mode === 'recover' ? 'Quỹ nhận lại' : labelUi('Quỹ chi')}
-                      <select
-                        required
-                        value={form.fundId}
-                        onChange={(event) => change('fundId', event.target.value)}
-                      >
-                        <option value="">{labelUi('Chọn quỹ')}</option>
-                        {activeFunds.map((fund) => (
-                          <option key={fund.id} value={fund.id}>
-                            {fund.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      {form.mode === 'recover' ? 'Danh mục thu' : labelUi('Danh mục chi')}
-                      <select
-                        value={form.categoryId}
-                        onChange={(event) => change('categoryId', event.target.value)}
-                      >
-                        <option value="">{labelUi('Chưa phân loại')}</option>
-                        {expenseCategories.map((category) => (
-                          <option key={category.id} value={category.id}>
-                            {category.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                  {!activeFunds.length && (
-                    <p role="alert" className="domain-error">
-                      Chưa có quỹ đang hoạt động bằng {form.record.currency} để chi hoa hồng.
-                    </p>
-                  )}
-                  <label>
-                    {tUi('common.notes')}
-                    <textarea
-                      required={form.mode === 'recover'}
-                      maxLength={500}
-                      value={form.note}
-                      onChange={(event) => change('note', event.target.value)}
-                    />
-                  </label>
-                </>
-              )}
-            </fieldset>
-            <div className="domain-fields" style={{ marginTop: 16 }}>
-              <button type="button" disabled={busy} onClick={close}>
-                {tUi('common.close')}
-              </button>
-              <button
-                className="primary"
-                type="submit"
-                autoFocus={form.mode === 'settle' && !form.record.missingRate}
-                disabled={
-                  busy ||
-                  !canWrite ||
-                  loading ||
-                  !selected ||
-                  blocked ||
-                  (['pay', 'recover'].includes(form.mode) &&
-                    !activeFunds.some((fund) => fund.id === form.fundId))
-                }
-              >
-                {busy
-                  ? labelUi('Đang ghi nhận…')
-                  : form.mode === 'settle'
-                    ? labelUi('Chốt hoa hồng')
-                    : form.mode === 'review'
-                      ? 'Lưu kết quả đối soát'
-                      : form.mode === 'recover'
-                        ? 'Ghi phiếu thu hồi'
-                        : labelUi('Ghi phiếu chi')}
-              </button>
-            </div>
-          </form>
+                  </>
+                )}
+              </fieldset>
+              <div className="domain-fields" style={{ marginTop: 16 }}>
+                <button type="button" disabled={busy} onClick={close}>
+                  {tUi('common.close')}
+                </button>
+                <button
+                  className="primary"
+                  type="submit"
+                  autoFocus={form.mode === 'settle' && !form.record.missingRate}
+                  disabled={
+                    busy ||
+                    !canWrite ||
+                    loading ||
+                    !selected ||
+                    blocked ||
+                    (['pay', 'recover'].includes(form.mode) &&
+                      !activeFunds.some((fund) => fund.id === form.fundId))
+                  }
+                >
+                  {busy
+                    ? labelUi('Đang ghi nhận…')
+                    : form.mode === 'settle'
+                      ? labelUi('Chốt hoa hồng')
+                      : form.mode === 'review'
+                        ? 'Lưu kết quả đối soát'
+                        : form.mode === 'recover'
+                          ? 'Ghi phiếu thu hồi'
+                          : labelUi('Ghi phiếu chi')}
+                </button>
+              </div>
+            </form>
+          </FormDialog>
         </section>
       )}
 

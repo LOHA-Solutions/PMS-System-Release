@@ -1,3 +1,4 @@
+import FormDialog from '../../components/FormDialog.jsx'
 import { decimalInput } from '../../../../shared/lib/number.js'
 import { phoneInput, phonePattern } from '../../../../shared/lib/phone.js'
 import { emailInput, emailPattern, taxIdPattern } from '../../../../shared/lib/validation.js'
@@ -318,7 +319,7 @@ function MasterEditor({ catalog, data, pms, refreshed }) {
             type="button"
             className="primary inventory-icon-button"
             disabled={busy}
-            aria-expanded={editing}
+            aria-haspopup="dialog"
             aria-controls={formId}
             onClick={(event) => edit({}, event)}
           >
@@ -339,178 +340,180 @@ function MasterEditor({ catalog, data, pms, refreshed }) {
         </p>
       )}
       {canWrite && draft && (
-        <form
-          id={formId}
-          ref={formRef}
-          className="inventory-form inventory-settings-editor"
-          aria-labelledby={`${formId}-title`}
-          onSubmit={submit}
-        >
-          <fieldset disabled={busy}>
-            <div className="inventory-settings-editor-header">
-              <div>
-                <h3 id={`${formId}-title`}>
-                  {tUi(`inventorySettings.${draft.id ? 'edit' : 'add'}`, { name: singular })}
-                </h3>
-                <p>{tUi('inventorySettings.requiredHint')}</p>
+        <FormDialog title={definition.title} busy={busy} error={error} onClose={close}>
+          <form
+            id={formId}
+            ref={formRef}
+            className="inventory-form inventory-settings-editor"
+            aria-labelledby={`${formId}-title`}
+            onSubmit={submit}
+          >
+            <fieldset disabled={busy}>
+              <div className="inventory-settings-editor-header">
+                <div>
+                  <h3 id={`${formId}-title`}>
+                    {tUi(`inventorySettings.${draft.id ? 'edit' : 'add'}`, { name: singular })}
+                  </h3>
+                  <p>{tUi('inventorySettings.requiredHint')}</p>
+                </div>
+                <button
+                  type="button"
+                  className="inventory-settings-close"
+                  aria-label={tUi('common.close')}
+                  onClick={close}
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
               </div>
-              <button
-                type="button"
-                className="inventory-settings-close"
-                aria-label={tUi('common.close')}
-                onClick={close}
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </div>
-            {groups.map((group) => (
-              <div className="inventory-settings-field-group" key={group}>
-                <h4>
-                  {group === 'status' ? tUi('common.status') : tUi(`inventorySettings.${group}`)}
-                </h4>
-                <div className="inventory-settings-fields">
-                  {group === 'status' ? (
-                    <label>
-                      {labelUi('Trạng thái bản ghi')}
-                      <select
-                        value={draft.active ? 'active' : 'inactive'}
-                        onChange={(event) =>
-                          setDraft((previous) => ({
-                            ...previous,
-                            active: event.target.value === 'active',
-                          }))
-                        }
-                      >
-                        <option value="active">{tUi('common.active')}</option>
-                        <option value="inactive">{tUi('common.inactive')}</option>
-                      </select>
-                    </label>
-                  ) : (
-                    definition.fields
-                      .filter((field) => (field.group || 'basicInfo') === group)
-                      .map((field) => {
-                        const options = (data[field.catalog] || []).filter(
-                          (option) =>
-                            option.id !== draft.id &&
-                            (option.active !== false || option.id === draft[field.key]),
-                        )
-                        const change = (value) =>
-                          setDraft((previous) => ({ ...previous, [field.key]: value }))
-                        if (field.type === 'checkbox')
+              {groups.map((group) => (
+                <div className="inventory-settings-field-group" key={group}>
+                  <h4>
+                    {group === 'status' ? tUi('common.status') : tUi(`inventorySettings.${group}`)}
+                  </h4>
+                  <div className="inventory-settings-fields">
+                    {group === 'status' ? (
+                      <label>
+                        {labelUi('Trạng thái bản ghi')}
+                        <select
+                          value={draft.active ? 'active' : 'inactive'}
+                          onChange={(event) =>
+                            setDraft((previous) => ({
+                              ...previous,
+                              active: event.target.value === 'active',
+                            }))
+                          }
+                        >
+                          <option value="active">{tUi('common.active')}</option>
+                          <option value="inactive">{tUi('common.inactive')}</option>
+                        </select>
+                      </label>
+                    ) : (
+                      definition.fields
+                        .filter((field) => (field.group || 'basicInfo') === group)
+                        .map((field) => {
+                          const options = (data[field.catalog] || []).filter(
+                            (option) =>
+                              option.id !== draft.id &&
+                              (option.active !== false || option.id === draft[field.key]),
+                          )
+                          const change = (value) =>
+                            setDraft((previous) => ({ ...previous, [field.key]: value }))
+                          if (field.type === 'checkbox')
+                            return (
+                              <label key={field.key} className="inventory-settings-checkbox">
+                                <input
+                                  type="checkbox"
+                                  checked={draft[field.key]}
+                                  onChange={(event) => change(event.target.checked)}
+                                />
+                                <span>
+                                  {labelUi(field.label)}
+                                  <small>{tUi('inventorySettings.defaultHint')}</small>
+                                </span>
+                              </label>
+                            )
                           return (
-                            <label key={field.key} className="inventory-settings-checkbox">
-                              <input
-                                type="checkbox"
-                                checked={draft[field.key]}
-                                onChange={(event) => change(event.target.checked)}
-                              />
+                            <label
+                              key={field.key}
+                              className={
+                                field.type === 'textarea'
+                                  ? 'inventory-settings-full-field'
+                                  : undefined
+                              }
+                            >
                               <span>
                                 {labelUi(field.label)}
-                                <small>{tUi('inventorySettings.defaultHint')}</small>
+                                {field.required && (
+                                  <span className="inventory-settings-required" aria-hidden="true">
+                                    {' '}
+                                    *
+                                  </span>
+                                )}
                               </span>
+                              {field.catalog ? (
+                                <select
+                                  value={draft[field.key] || ''}
+                                  onChange={(event) => change(event.target.value)}
+                                >
+                                  <option value="">{labelUi('Không chọn')}</option>
+                                  {options.map((option) => (
+                                    <option key={option.id} value={option.id}>
+                                      {option.name}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : field.type === 'textarea' ? (
+                                <textarea
+                                  maxLength={500}
+                                  rows={3}
+                                  value={draft[field.key]}
+                                  onChange={(event) => change(event.target.value)}
+                                />
+                              ) : (
+                                <input
+                                  type={field.type === 'number' ? 'text' : field.type || 'text'}
+                                  inputMode={
+                                    field.type === 'number'
+                                      ? field.integer
+                                        ? 'numeric'
+                                        : 'decimal'
+                                      : undefined
+                                  }
+                                  required={field.required}
+                                  maxLength={
+                                    field.type === 'number'
+                                      ? 20
+                                      : field.key === 'address'
+                                        ? 500
+                                        : ['sku', 'unit'].includes(field.key)
+                                          ? 80
+                                          : 160
+                                  }
+                                  pattern={
+                                    field.integer
+                                      ? '[0-9]{1,6}'
+                                      : field.type === 'number'
+                                        ? '[0-9]{1,15}([.][0-9]{1,4})?'
+                                        : field.key === 'phone'
+                                          ? phonePattern
+                                          : field.key === 'email'
+                                            ? emailPattern
+                                            : field.key === 'taxCode'
+                                              ? taxIdPattern
+                                              : field.required
+                                                ? '.*\\S.*'
+                                                : undefined
+                                  }
+                                  value={draft[field.key]}
+                                  onChange={(event) => {
+                                    if (
+                                      field.key === 'phone' &&
+                                      /[^0-9+ .()-]/.test(event.target.value)
+                                    )
+                                      return
+                                    change(event.target.value)
+                                  }}
+                                />
+                              )}
                             </label>
                           )
-                        return (
-                          <label
-                            key={field.key}
-                            className={
-                              field.type === 'textarea'
-                                ? 'inventory-settings-full-field'
-                                : undefined
-                            }
-                          >
-                            <span>
-                              {labelUi(field.label)}
-                              {field.required && (
-                                <span className="inventory-settings-required" aria-hidden="true">
-                                  {' '}
-                                  *
-                                </span>
-                              )}
-                            </span>
-                            {field.catalog ? (
-                              <select
-                                value={draft[field.key] || ''}
-                                onChange={(event) => change(event.target.value)}
-                              >
-                                <option value="">{labelUi('Không chọn')}</option>
-                                {options.map((option) => (
-                                  <option key={option.id} value={option.id}>
-                                    {option.name}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : field.type === 'textarea' ? (
-                              <textarea
-                                maxLength={500}
-                                rows={3}
-                                value={draft[field.key]}
-                                onChange={(event) => change(event.target.value)}
-                              />
-                            ) : (
-                              <input
-                                type={field.type === 'number' ? 'text' : field.type || 'text'}
-                                inputMode={
-                                  field.type === 'number'
-                                    ? field.integer
-                                      ? 'numeric'
-                                      : 'decimal'
-                                    : undefined
-                                }
-                                required={field.required}
-                                maxLength={
-                                  field.type === 'number'
-                                    ? 20
-                                    : field.key === 'address'
-                                      ? 500
-                                      : ['sku', 'unit'].includes(field.key)
-                                        ? 80
-                                        : 160
-                                }
-                                pattern={
-                                  field.integer
-                                    ? '[0-9]{1,6}'
-                                    : field.type === 'number'
-                                      ? '[0-9]{1,15}([.][0-9]{1,4})?'
-                                      : field.key === 'phone'
-                                        ? phonePattern
-                                        : field.key === 'email'
-                                          ? emailPattern
-                                          : field.key === 'taxCode'
-                                            ? taxIdPattern
-                                            : field.required
-                                              ? '.*\\S.*'
-                                              : undefined
-                                }
-                                value={draft[field.key]}
-                                onChange={(event) => {
-                                  if (
-                                    field.key === 'phone' &&
-                                    /[^0-9+ .()-]/.test(event.target.value)
-                                  )
-                                    return
-                                  change(event.target.value)
-                                }}
-                              />
-                            )}
-                          </label>
-                        )
-                      })
-                  )}
+                        })
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
-            <footer className="inventory-settings-form-actions">
-              <button type="button" onClick={close}>
-                {tUi('common.cancel')}
-              </button>
-              <button type="submit" className="primary inventory-icon-button">
-                <Save size={16} aria-hidden="true" />
-                {tUi(busy ? 'common.saving' : 'inventorySettings.save')}
-              </button>
-            </footer>
-          </fieldset>
-        </form>
+              ))}
+              <footer className="inventory-settings-form-actions">
+                <button type="button" onClick={close}>
+                  {tUi('common.cancel')}
+                </button>
+                <button type="submit" className="primary inventory-icon-button">
+                  <Save size={16} aria-hidden="true" />
+                  {tUi(busy ? 'common.saving' : 'inventorySettings.save')}
+                </button>
+              </footer>
+            </fieldset>
+          </form>
+        </FormDialog>
       )}
       <div className="inventory-settings-filters">
         <label className="inventory-settings-search">
@@ -719,7 +722,7 @@ function ServiceStockEditor({ data, pms, refreshed }) {
             type="button"
             className="primary inventory-icon-button"
             disabled={busy || missingCatalogs}
-            aria-expanded={editing}
+            aria-haspopup="dialog"
             aria-controls={formId}
             onClick={(event) => edit(null, event)}
           >
@@ -745,120 +748,122 @@ function ServiceStockEditor({ data, pms, refreshed }) {
         </p>
       )}
       {canWrite && draft && (
-        <form
-          id={formId}
-          ref={formRef}
-          className="inventory-form inventory-settings-editor"
-          aria-labelledby={`${formId}-title`}
-          onSubmit={save}
-        >
-          <fieldset disabled={busy}>
-            <div className="inventory-settings-editor-header">
-              <div>
-                <h3 id={`${formId}-title`}>
-                  {tUi(`inventorySettings.${draft.id ? 'editRecipe' : 'addRecipe'}`)}
-                </h3>
-                <p>{tUi('inventorySettings.recipeHint')}</p>
-              </div>
-              <button
-                type="button"
-                className="inventory-settings-close"
-                aria-label={tUi('common.close')}
-                onClick={close}
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </div>
-            <div className="inventory-settings-fields inventory-settings-recipe-fields">
-              <label>
-                <span>
-                  {labelUi('Dịch vụ POS')}
-                  <span className="inventory-settings-required" aria-hidden="true">
-                    {' '}
-                    *
-                  </span>
-                </span>
-                <select
-                  required
-                  value={draft.serviceId}
-                  onChange={(event) =>
-                    setDraft((previous) => ({ ...previous, serviceId: event.target.value }))
-                  }
+        <FormDialog title="Định mức vật tư" busy={busy} error={error} onClose={close}>
+          <form
+            id={formId}
+            ref={formRef}
+            className="inventory-form inventory-settings-editor"
+            aria-labelledby={`${formId}-title`}
+            onSubmit={save}
+          >
+            <fieldset disabled={busy}>
+              <div className="inventory-settings-editor-header">
+                <div>
+                  <h3 id={`${formId}-title`}>
+                    {tUi(`inventorySettings.${draft.id ? 'editRecipe' : 'addRecipe'}`)}
+                  </h3>
+                  <p>{tUi('inventorySettings.recipeHint')}</p>
+                </div>
+                <button
+                  type="button"
+                  className="inventory-settings-close"
+                  aria-label={tUi('common.close')}
+                  onClick={close}
                 >
-                  <option value="">{labelUi('Chọn dịch vụ')}</option>
-                  {services
-                    .filter((row) => row.active !== false || row.id === draft.serviceId)
-                    .map((row) => (
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="inventory-settings-fields inventory-settings-recipe-fields">
+                <label>
+                  <span>
+                    {labelUi('Dịch vụ POS')}
+                    <span className="inventory-settings-required" aria-hidden="true">
+                      {' '}
+                      *
+                    </span>
+                  </span>
+                  <select
+                    required
+                    value={draft.serviceId}
+                    onChange={(event) =>
+                      setDraft((previous) => ({ ...previous, serviceId: event.target.value }))
+                    }
+                  >
+                    <option value="">{labelUi('Chọn dịch vụ')}</option>
+                    {services
+                      .filter((row) => row.active !== false || row.id === draft.serviceId)
+                      .map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label>
+                  <span>
+                    {labelUi('Kho xuất dịch vụ')}
+                    <span className="inventory-settings-required" aria-hidden="true">
+                      {' '}
+                      *
+                    </span>
+                  </span>
+                  <select
+                    required
+                    value={draft.warehouseId}
+                    onChange={(event) =>
+                      setDraft((previous) => ({ ...previous, warehouseId: event.target.value }))
+                    }
+                  >
+                    <option value="">{labelUi('Chọn kho')}</option>
+                    {warehouses.map((row) => (
                       <option key={row.id} value={row.id}>
                         {row.name}
                       </option>
                     ))}
-                </select>
-              </label>
-              <label>
-                <span>
-                  {labelUi('Kho xuất dịch vụ')}
-                  <span className="inventory-settings-required" aria-hidden="true">
-                    {' '}
-                    *
-                  </span>
-                </span>
-                <select
-                  required
-                  value={draft.warehouseId}
-                  onChange={(event) =>
-                    setDraft((previous) => ({ ...previous, warehouseId: event.target.value }))
-                  }
+                  </select>
+                </label>
+                <label>
+                  {labelUi('Áp dụng định mức')}
+                  <select
+                    value={draft.active ? 'active' : 'inactive'}
+                    onChange={(event) =>
+                      setDraft((previous) => ({
+                        ...previous,
+                        active: event.target.value === 'active',
+                      }))
+                    }
+                  >
+                    <option value="active">{tUi('hk.applying')}</option>
+                    <option value="inactive">{tUi('hk.stopped')}</option>
+                  </select>
+                </label>
+              </div>
+              <div className="inventory-settings-recipe-lines">
+                <h4>{tUi('inventorySettings.recipeLines')}</h4>
+                <InventoryLines
+                  maxLines={100}
+                  kind="issue"
+                  lines={draft.lines}
+                  onChange={(lines) => setDraft((previous) => ({ ...previous, lines }))}
+                  items={items}
+                />
+              </div>
+              <footer className="inventory-settings-form-actions">
+                <button type="button" onClick={close}>
+                  {tUi('common.cancel')}
+                </button>
+                <button
+                  type="submit"
+                  className="primary inventory-icon-button"
+                  disabled={!services.length || !warehouses.length || !items.length}
                 >
-                  <option value="">{labelUi('Chọn kho')}</option>
-                  {warehouses.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {row.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {labelUi('Áp dụng định mức')}
-                <select
-                  value={draft.active ? 'active' : 'inactive'}
-                  onChange={(event) =>
-                    setDraft((previous) => ({
-                      ...previous,
-                      active: event.target.value === 'active',
-                    }))
-                  }
-                >
-                  <option value="active">{tUi('hk.applying')}</option>
-                  <option value="inactive">{tUi('hk.stopped')}</option>
-                </select>
-              </label>
-            </div>
-            <div className="inventory-settings-recipe-lines">
-              <h4>{tUi('inventorySettings.recipeLines')}</h4>
-              <InventoryLines
-                maxLines={100}
-                kind="issue"
-                lines={draft.lines}
-                onChange={(lines) => setDraft((previous) => ({ ...previous, lines }))}
-                items={items}
-              />
-            </div>
-            <footer className="inventory-settings-form-actions">
-              <button type="button" onClick={close}>
-                {tUi('common.cancel')}
-              </button>
-              <button
-                type="submit"
-                className="primary inventory-icon-button"
-                disabled={!services.length || !warehouses.length || !items.length}
-              >
-                <Save size={16} aria-hidden="true" />
-                {busy ? tUi('common.saving') : labelUi('Lưu định mức kho')}
-              </button>
-            </footer>
-          </fieldset>
-        </form>
+                  <Save size={16} aria-hidden="true" />
+                  {busy ? tUi('common.saving') : labelUi('Lưu định mức kho')}
+                </button>
+              </footer>
+            </fieldset>
+          </form>
+        </FormDialog>
       )}
       {recipes.length ? (
         <div

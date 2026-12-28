@@ -1,0 +1,428 @@
+.matrix-quick-dialog {
+  --pms-control-height: 40px;
+  --pms-control-font-size: 13px;
+  width: min(650px, 100%);
+  max-height: calc(100dvh - 24px);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-color, #dce4ec);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--text-primary, #18324a);
+  overflow: hidden;
+  font-size: 13px;
+  box-shadow: 0 20px 70px #10283a30;
+  transition: width 0.16s ease;
+}
+.matrix-quick-dialog.is-advanced {
+  width: min(940px, 100%);
+}
+.matrix-quick-dialog .matrix-pricing-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #edf0f3;
+}
+.matrix-quick-dialog .matrix-pricing-header h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 550;
+}
+.matrix-quick-dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid #d6e0e8;
+  border-radius: 5px;
+  padding: 8px 13px;
+  min-height: 35px;
+  background: #f8fafc;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.matrix-quick-dialog button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.matrix-quick-dialog :is(input, select, button):focus-visible {
+  outline: 2px solid #0969aa;
+  outline-offset: 2px;
+}
+.matrix-quick-dialog .matrix-pricing-header > button {
+  min-height: 28px;
+  padding: 4px;
+  border: 0;
+  color: #80909d;
+  background: transparent;
+}
+.matrix-quick-dialog form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.matrix-quick-dialog .matrix-pricing-body {
+  padding: 14px 20px 8px;
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.matrix-quick-dialog fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.matrix-quick-field {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  padding: 6px 0;
+}
+.matrix-quick-field > div {
+  min-width: 0;
+}
+.matrix-quick-label {
+  text-align: right;
+  padding-top: 9px;
+  color: #526474;
+  line-height: 1.5;
+}
+.matrix-quick-dialog :is(input[type='text'], select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 37px;
+  padding: 8px 5px;
+  border: 0;
+  border-bottom: 1px solid #d9dfe5;
+  border-radius: 0;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+.matrix-quick-dialog .date-input-control input {
+  padding-left: 7px;
+}
+.matrix-quick-dialog :is(input, select):disabled {
+  color: #7c8894;
+}
+.matrix-quick-adjustment {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.matrix-quick-adjustment > * {
+  flex: 1;
+  min-width: 0;
+}
+.matrix-quick-dates {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+.matrix-quick-dates .date-input-control {
+  flex: 1;
+  min-width: 0;
+}
+.matrix-quick-dialog .matrix-quick-remove {
+  padding: 6px 8px;
+  flex-shrink: 0;
+}
+.matrix-quick-weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px 13px;
+  padding: 8px 0;
+}
+.matrix-quick-dialog .matrix-quick-weekdays label,
+.matrix-quick-dialog .matrix-quick-plan-tree label {
+  display: inline-flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  text-align: left;
+  flex: 0 0 auto;
+  width: auto;
+  align-items: center;
+  gap: 7px;
+  min-height: 24px;
+  font: inherit;
+  cursor: pointer;
+}
+.matrix-quick-dialog input[type='checkbox'] {
+  appearance: auto;
+  width: 14px;
+  height: 14px;
+  min-height: 0;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: #1878d1;
+}
+.matrix-quick-add {
+  margin: 0 0 8px 126px;
+}
+.matrix-quick-dialog .matrix-quick-add button {
+  border: 0;
+  background: transparent;
+  color: #0873c1;
+  padding-left: 0;
+}
+.matrix-quick-range + .matrix-quick-range {
+  border-top: 1px dashed #e0e7ee;
+  margin-top: 10px;
+  padding-top: 8px;
+}
+.matrix-quick-targets {
+  border-top: 1px solid #edf0f3;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.matrix-quick-plan-list {
+  max-height: 260px;
+  overflow: auto;
+  margin-top: 12px;
+  border: 1px solid #dce4ec;
+  scrollbar-gutter: stable;
+}
+.matrix-quick-dialog .matrix-quick-plan-group > label {
+  display: flex;
+  padding: 9px 10px;
+  border-bottom: 1px solid #e5ebf0;
+}
+.matrix-quick-dialog .matrix-quick-plan-group > label:first-child {
+  background: #f8fafc;
+}
+.matrix-quick-dialog .matrix-quick-plan-group > .matrix-quick-plan-child {
+  padding-left: 30px;
+}
+.matrix-quick-dialog .matrix-quick-scope {
+  margin: 17px 0 10px;
+  color: #738292;
+  font-size: 11px;
+  line-height: 1.7;
+}
+.matrix-quick-dialog .matrix-pricing-error {
+  color: #a12830;
+  background: #fff0f1;
+  padding: 12px;
+  border-radius: 7px;
+  line-height: 1.6;
+  margin: 10px 0;
+}
+.matrix-quick-dialog .matrix-pricing-preview {
+  margin: 15px 0;
+  padding: 14px;
+  border: 1px solid #bdd8eb;
+  background: #f5faff;
+  border-radius: 6px;
+}
+.matrix-quick-dialog .matrix-pricing-preview h3 {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+.matrix-quick-dialog .matrix-quick-preview-scroll {
+  max-height: 230px;
+  overflow: auto;
+}
+.matrix-quick-dialog .matrix-pricing-preview table {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+}
+.matrix-quick-dialog .matrix-pricing-preview :is(th, td) {
+  padding: 9px 7px;
+  font-size: 11px;
+  white-space: normal;
+  min-width: 0;
+  border-bottom: 1px solid #deebf5;
+}
+.matrix-quick-dialog .matrix-pricing-preview small {
+  display: block;
+  color: #718499;
+  font-size: 10px;
+  margin-top: 4px;
+}
+.matrix-quick-dialog .matrix-pricing-preview p {
+  font-size: 11px;
+  line-height: 1.7;
+  color: #61778b;
+  margin-top: 12px;
+}
+.matrix-quick-dialog .matrix-pricing-footer {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 15px 20px;
+  border-top: 1px solid #edf0f3;
+}
+.matrix-quick-dialog .matrix-pricing-footer .matrix-quick-advanced {
+  background: #079b61;
+  border-color: #079b61;
+  color: #fff;
+  margin-right: auto;
+}
+.matrix-quick-dialog button.primary {
+  background: #287cca;
+  border-color: #287cca;
+  color: #fff;
+}
+@media (min-width: 701px) {
+  .matrix-quick-dialog.is-advanced .matrix-pricing-body {
+    padding: 14px 20px 8px;
+  }
+}
+@media (max-width: 600px) {
+  .matrix-quick-dialog .matrix-pricing-header {
+    padding: 15px;
+  }
+  .matrix-quick-dialog .matrix-pricing-body {
+    padding: 13px 16px 5px;
+  }
+  .matrix-quick-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding: 8px 0;
+  }
+  .matrix-quick-label {
+    text-align: left;
+    padding-top: 0;
+    font-size: 12px;
+  }
+  .matrix-quick-dates,
+  .matrix-quick-adjustment {
+    gap: 12px;
+  }
+  .matrix-quick-weekdays {
+    gap: 9px 12px;
+  }
+  .matrix-quick-dialog .matrix-quick-weekdays label {
+    font-size: 12px;
+  }
+  .matrix-quick-add {
+    margin-left: 0;
+  }
+  .matrix-quick-targets {
+    margin-top: 10px;
+    padding-top: 13px;
+  }
+  .matrix-quick-dialog .matrix-pricing-footer {
+    padding: 12px 16px;
+    gap: 7px;
+  }
+}
+.pms-rates-page .matrix-quick-dates {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pms-rates-page .matrix-quick-dates .date-input-control {
+  flex: 0 1 35%;
+  min-width: min(100%, 144px);
+}
+.matrix-quick-dialog {
+  border-radius: 12px;
+}
+.matrix-quick-dialog button {
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--bg-surface, #fff);
+  font-size: 12px;
+  font-weight: 600;
+}
+.matrix-quick-dialog button:hover:not(:disabled) {
+  background: var(--bg-main, #f3f7fa);
+  border-color: #aac4db;
+}
+.matrix-quick-dialog .matrix-pricing-header {
+  padding: 12px 16px;
+}
+.matrix-quick-dialog .matrix-pricing-header h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+.matrix-quick-dialog .matrix-pricing-header > button {
+  width: 38px;
+  min-height: 38px;
+  border: 1px solid var(--border-color, #dce5ed);
+  border-radius: 8px;
+}
+.matrix-quick-dialog :is(input[type='text'], select) {
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid var(--border-color, #dce5ed);
+  border-radius: 8px;
+}
+.matrix-quick-dialog .matrix-quick-add button {
+  color: var(--accent-primary, #086ab4);
+  font-weight: 500;
+}
+.matrix-quick-dialog .matrix-quick-plan-list {
+  border-radius: 9px;
+}
+.matrix-quick-dialog .matrix-quick-plan-group > label {
+  min-height: 38px;
+  padding-block: 9px;
+}
+.matrix-quick-dialog .matrix-pricing-footer {
+  background: var(--bg-main, #f6f9fc);
+  padding: 10px 16px;
+  gap: 8px;
+}
+.matrix-quick-dialog .matrix-pricing-footer .matrix-quick-advanced {
+  background: var(--bg-surface, #fff);
+  border-color: var(--border-color, #dce5ed);
+  color: var(--accent-primary, #086ab4);
+}
+.matrix-quick-dialog button.primary {
+  background: var(--accent-primary, #086ab4);
+  border-color: var(--accent-primary, #086ab4);
+  color: #fff;
+}
+.matrix-quick-dialog button.primary:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+.matrix-quick-dialog .matrix-pricing-preview {
+  padding: 0;
+  overflow: hidden;
+}
+.matrix-quick-dialog .matrix-pricing-preview h3,
+.matrix-quick-dialog .matrix-pricing-preview > p {
+  padding: 12px 14px;
+  margin: 0;
+}
+.matrix-quick-dialog .matrix-pricing-preview th {
+  position: sticky;
+  top: 0;
+  background: #eef5fa;
+  text-align: left;
+}
+.matrix-quick-dialog .matrix-pricing-preview :is(th, td):nth-child(n + 2) {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.matrix-quick-dialog .matrix-pricing-preview td {
+  background: white;
+}
+@media (max-width: 600px) {
+  .matrix-quick-dialog {
+    --pms-control-height: 44px;
+    --pms-control-font-size: 16px;
+  }
+  .matrix-quick-dialog .matrix-pricing-footer > button {
+    min-height: 44px;
+  }
+  .matrix-quick-dialog :is(input[type='text'], select) {
+    font-size: 16px;
+  }
+}

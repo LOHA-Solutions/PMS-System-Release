@@ -28,6 +28,7 @@ export default function CatalogEditor({
   account,
   property,
   rooms,
+  pmsRooms = [],
   onClose,
   onSaved,
   onReload,
@@ -37,12 +38,18 @@ export default function CatalogEditor({
   const editing = Boolean(item.id),
     isRoom = kind === 'room'
   const title = `${editing ? 'Sửa' : 'Thêm'} ${isRoom ? 'loại phòng' : 'gói giá'}`
+  const pmsSourceRequired = isRoom && !editing && Boolean(property.linkedHotel)
+  const availableSources = pmsRooms.filter(
+    (room) => room.countOfRooms > 0 && !room.remoteRoomTypeId,
+  )
+  const firstSource = pmsSourceRequired ? availableSources[0] : null
   const [draft, setDraft] = useState(() =>
     isRoom
       ? {
-          name: item.name || '',
-          countOfRooms: item.countOfRooms ?? 1,
-          adults: item.adults ?? 2,
+          name: item.name || firstSource?.name || '',
+          pmsRoomTypeId: firstSource?.id || '',
+          countOfRooms: firstSource?.countOfRooms ?? item.countOfRooms ?? 1,
+          adults: firstSource?.capacity ?? item.adults ?? 2,
           children: item.children ?? 0,
           infants: item.infants ?? 0,
         }
@@ -73,7 +80,10 @@ export default function CatalogEditor({
     if (submitting.current || uncertain) return
     let input
     try {
+      if (pmsSourceRequired && !draft.pmsRoomTypeId)
+        throw Error('Chọn hạng phòng PMS có phòng đang hoạt động trước khi tạo trên Channex.')
       input = { ...(editing ? { id: item.id } : {}), ...channexCatalogInput(kind, draft, editing) }
+      if (pmsSourceRequired) input.pmsRoomTypeId = draft.pmsRoomTypeId
     } catch (failure) {
       setError(failure.message)
       return
@@ -85,7 +95,7 @@ export default function CatalogEditor({
       await (isRoom ? saveChannexRoomType : saveChannexRatePlan)(account.id, property.id, input)
       if (mounted.current)
         onSaved(
-          `Đã ${editing ? 'cập nhật' : 'tạo'} ${isRoom ? 'loại phòng' : 'gói giá'} trên Channex.`,
+          `Đã ${editing ? 'cập nhật' : 'tạo'} ${isRoom ? 'loại phòng' : 'gói giá'} trên Channex. Tồn bán theo ngày được gửi bằng ARI khi đã ghép phòng và đối soát.`,
         )
     } catch (failure) {
       if (mounted.current) {
@@ -144,6 +154,40 @@ export default function CatalogEditor({
             </div>
           )}
           <fieldset disabled={busy || uncertain} className="channex-editor-fields">
+            {pmsSourceRequired && (
+              <label>
+                {labelUi('Hạng phòng PMS')}
+                <select
+                  aria-label={labelUi('Hạng phòng PMS để tạo trên Channex')}
+                  required
+                  value={draft.pmsRoomTypeId}
+                  onChange={(event) => {
+                    const room = availableSources.find((source) => source.id === event.target.value)
+                    setDraft((old) => ({
+                      ...old,
+                      pmsRoomTypeId: room?.id || '',
+                      name: room?.name || '',
+                      countOfRooms: room?.countOfRooms || 0,
+                      adults: room?.capacity || 1,
+                    }))
+                  }}
+                >
+                  <option value="">{labelUi('Chọn hạng phòng PMS')}</option>
+                  {availableSources.map((room) => (
+                    <option key={room.id} value={room.id}>
+                      {room.name} · {room.countOfRooms} {labelUi('phòng')}
+                    </option>
+                  ))}
+                </select>
+                {!availableSources.length && (
+                  <small>
+                    {labelUi(
+                      'Chưa có hạng phòng PMS chưa ghép và có phòng đang hoạt động. Tạo phòng tại PMS hoặc cập nhật hạng đã ghép.',
+                    )}
+                  </small>
+                )}
+              </label>
+            )}
             <label>
               {labelUi('Tên')} {isRoom ? labelUi('loại phòng') : labelUi('gói giá')}
               <input
@@ -159,14 +203,14 @@ export default function CatalogEditor({
             {isRoom ? (
               <>
                 <label>
-                  {tUi('rooms.number')}
+                  {labelUi(pmsSourceRequired ? 'Số lượng phòng PMS' : 'Số lượng phòng')}
                   <input
                     type="number"
                     required
                     min={1}
                     max={10000}
                     step={1}
-                    disabled={Boolean(item.mapped)}
+                    disabled={Boolean(item.mapped) || pmsSourceRequired}
                     value={draft.countOfRooms}
                     onChange={(event) => update('countOfRooms', event.target.value)}
                   />
@@ -183,7 +227,9 @@ export default function CatalogEditor({
                           min={min}
                           max={max}
                           step={1}
-                          disabled={Boolean(item.mapped)}
+                          disabled={
+                            Boolean(item.mapped) || (pmsSourceRequired && field === 'adults')
+                          }
                           value={draft[field]}
                           onChange={(event) => update(field, event.target.value)}
                         />

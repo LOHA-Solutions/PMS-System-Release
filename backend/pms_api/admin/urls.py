@@ -49,6 +49,7 @@ class URL(CommonURL):
     UPDATE_TENANT_USER = "/tenants/<tenant_id>/users/<user_id>"
     SYSTEM_AUDIT = "/audit"
     TENANT_AUDIT = "/tenants/<tenant_id>/audit"
+    TENANT_ACTIVITY = "/tenants/<tenant_id>/activity"
     LIST_PLANS = "/plans"
     PUBLIC_PLANS = "/public/plans"
     CREATE_PLAN = "/plans"
@@ -343,6 +344,14 @@ URL.register(
     URL.TENANT_AUDIT,
     "pms_api.admin.routes:TenantAuditView",
     endpoint="tenant_audit",
+    methods=["GET"],
+)
+
+URL.register(
+    admin,
+    URL.TENANT_ACTIVITY,
+    "pms_api.admin.activity:TenantActivityView",
+    endpoint="tenant_activity",
     methods=["GET"],
 )
 

@@ -1,3 +1,4 @@
+import FormDialog from '../../components/FormDialog.jsx'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, BedDouble, Check, MapPin, Pencil, Save, Search, X } from 'lucide-react'
@@ -112,65 +113,67 @@ export default function RoomLocations() {
       )}
 
       {draft && (
-        <form className="room-locations-editor" onSubmit={save} data-workspace-draft>
-          <fieldset disabled={busy}>
-            <div className="room-locations-editor-heading">
-              <h3>
-                <MapPin size={16} aria-hidden="true" />
-                {t('settings.editRoomLocation', { id: draft.id })}
-              </h3>
-              <button
-                type="button"
-                className="room-locations-icon-button"
-                aria-label={t('common.close')}
-                onClick={cancel}
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </div>
-            <div className="room-locations-form-grid">
-              {['area', 'floor'].map((field, index) => (
-                <label key={field} className="room-locations-field">
-                  {t(`rooms.${field}`)}
-                  <input
-                    ref={index === 0 ? firstFieldRef : undefined}
-                    maxLength={120}
-                    list={`${formId}-${field}`}
-                    value={draft[field]}
-                    disabled={!canWrite}
-                    aria-describedby={`${formId}-clear-hint`}
-                    onChange={(event) =>
-                      setDraft((current) => ({ ...current, [field]: event.target.value }))
-                    }
-                  />
-                  <datalist id={`${formId}-${field}`}>
-                    {[...new Set(rooms.map((room) => room[field]).filter(Boolean))]
-                      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
-                      .map((value) => (
-                        <option key={value} value={value} />
-                      ))}
-                  </datalist>
-                </label>
-              ))}
-            </div>
-            <div className="room-locations-editor-footer">
-              <p id={`${formId}-clear-hint`}>{t('settings.roomLocationClearHint')}</p>
-              <div className="room-locations-editor-actions">
-                <button type="button" className="room-locations-button" onClick={cancel}>
-                  {t('common.cancel')}
-                </button>
+        <FormDialog title="Vị trí phòng" busy={busy} error={error} onClose={cancel}>
+          <form className="room-locations-editor" onSubmit={save} data-workspace-draft>
+            <fieldset disabled={busy}>
+              <div className="room-locations-editor-heading">
+                <h3>
+                  <MapPin size={16} aria-hidden="true" />
+                  {t('settings.editRoomLocation', { id: draft.id })}
+                </h3>
                 <button
-                  type="submit"
-                  disabled={!canWrite}
-                  className="room-locations-button is-primary"
+                  type="button"
+                  className="room-locations-icon-button"
+                  aria-label={t('common.close')}
+                  onClick={cancel}
                 >
-                  <Save size={16} aria-hidden="true" />
-                  {t(busy ? 'common.saving' : 'common.saveChanges')}
+                  <X size={18} aria-hidden="true" />
                 </button>
               </div>
-            </div>
-          </fieldset>
-        </form>
+              <div className="room-locations-form-grid">
+                {['area', 'floor'].map((field, index) => (
+                  <label key={field} className="room-locations-field">
+                    {t(`rooms.${field}`)}
+                    <input
+                      ref={index === 0 ? firstFieldRef : undefined}
+                      maxLength={120}
+                      list={`${formId}-${field}`}
+                      value={draft[field]}
+                      disabled={!canWrite}
+                      aria-describedby={`${formId}-clear-hint`}
+                      onChange={(event) =>
+                        setDraft((current) => ({ ...current, [field]: event.target.value }))
+                      }
+                    />
+                    <datalist id={`${formId}-${field}`}>
+                      {[...new Set(rooms.map((room) => room[field]).filter(Boolean))]
+                        .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+                        .map((value) => (
+                          <option key={value} value={value} />
+                        ))}
+                    </datalist>
+                  </label>
+                ))}
+              </div>
+              <div className="room-locations-editor-footer">
+                <p id={`${formId}-clear-hint`}>{t('settings.roomLocationClearHint')}</p>
+                <div className="room-locations-editor-actions">
+                  <button type="button" className="room-locations-button" onClick={cancel}>
+                    {t('common.cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={!canWrite}
+                    className="room-locations-button is-primary"
+                  >
+                    <Save size={16} aria-hidden="true" />
+                    {t(busy ? 'common.saving' : 'common.saveChanges')}
+                  </button>
+                </div>
+              </div>
+            </fieldset>
+          </form>
+        </FormDialog>
       )}
 
       <div className="room-locations-toolbar">

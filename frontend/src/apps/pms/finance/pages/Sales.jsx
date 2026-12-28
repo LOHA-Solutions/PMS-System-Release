@@ -1,3 +1,4 @@
+import FormDialog from '../../components/FormDialog.jsx'
 import { decimalInput } from '../../../../shared/lib/number.js'
 import { formatDateTime } from '../../../../shared/lib/date.js'
 import { tr as labelUi, t as tUi, useI18n } from '../../../../shared/i18n/useI18n.js'
@@ -423,524 +424,536 @@ export default function Sales() {
           </div>
         </div>
       ) : (
-        <div className={'domain-grid pos-workspace' + (draft ? ' pos-has-catalog' : '')}>
-          <div className="domain-panel pos-invoice">
-            <h2>Hóa đơn dịch vụ · {labels[invoice?.status] || labelUi('Bản nháp mới')}</h2>
-            <fieldset
-              disabled={busy || Boolean(posting) || !draft || !p.access('pos.write').allowed}
-              style={{ border: 0, padding: 0, minWidth: 0 }}
-            >
-              <div className="domain-fields">
-                <label>
-                  {labelUi('Tên khách')}
-                  <input
-                    maxLength={160}
-                    value={form.customerName}
-                    onChange={(e) => setForm((old) => ({ ...old, customerName: e.target.value }))}
-                  />
-                </label>
-                <label>
-                  {tUi('common.notes')}
-                  <input
-                    maxLength={500}
-                    value={form.note}
-                    onChange={(e) => setForm((old) => ({ ...old, note: e.target.value }))}
-                  />
-                </label>
-              </div>
-              <div
-                role="region"
-                aria-label="Dòng hóa đơn dịch vụ"
-                tabIndex={0}
-                style={{ overflowX: 'auto' }}
+        <FormDialog
+          title="Hóa đơn dịch vụ"
+          busy={busy || Boolean(posting)}
+          error={error}
+          onClose={() =>
+            requestLeave(() => {
+              setReason('')
+              setEditing(false)
+            })
+          }
+        >
+          <div className={'domain-grid pos-workspace' + (draft ? ' pos-has-catalog' : '')}>
+            <div className="domain-panel pos-invoice">
+              <h2>Hóa đơn dịch vụ · {labels[invoice?.status] || labelUi('Bản nháp mới')}</h2>
+              <fieldset
+                disabled={busy || Boolean(posting) || !draft || !p.access('pos.write').allowed}
+                style={{ border: 0, padding: 0, minWidth: 0 }}
               >
-                <table>
-                  <thead>
-                    <tr>
-                      <th>{tUi('rooms.services')}</th>
-                      <th>{labelUi('Số lượng')}</th>
-                      <th>{labelUi('Đơn giá')}</th>
-                      <th>{labelUi('Thành tiền')}</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {form.items.map((row, i) => (
-                      <tr key={i}>
-                        <td>{row.description}</td>
-                        <td>
-                          <input
-                            aria-label={'Số lượng ' + row.description}
-                            type="text"
-                            inputMode="decimal"
-                            pattern="[0-9]{1,15}([.][0-9]{1,4})?"
-                            maxLength={20}
-                            min="0.0001"
-                            step="0.0001"
-                            value={row.quantity}
-                            onChange={(e) => change(i, 'quantity', e.target.value)}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            aria-label={'Đơn giá ' + row.description}
-                            type="text"
-                            inputMode="decimal"
-                            pattern="[0-9]{1,15}([.][0-9]{1,4})?"
-                            maxLength={20}
-                            min="0"
-                            step="0.0001"
-                            value={row.unitPrice}
-                            onChange={(e) => change(i, 'unitPrice', e.target.value)}
-                          />
-                        </td>
-                        <td className="pos-line-amount">
-                          {preview.lines[i]?.amount == null ? '—' : fmt(preview.lines[i].amount)}
-                        </td>
-                        <td>
-                          <button
-                            onClick={() =>
-                              setForm((old) => ({
-                                ...old,
-                                items: old.items.filter((_, index) => index !== i),
-                              }))
-                            }
-                          >
-                            {labelUi('Bỏ')}
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {draft && (
-                <div
-                  ref={summaryRef}
-                  tabIndex={-1}
-                  role="group"
-                  aria-label={labelUi('Tổng và thao tác hóa đơn')}
-                  className="pos-draft-summary"
-                >
-                  <p className="pos-draft-total">
-                    {labelUi('Tổng dự kiến:')}{' '}
-                    <strong>{preview.total == null ? '—' : fmt(preview.total)}</strong>
-                  </p>
-                  {preview.error && (
-                    <p role="alert" className="domain-error">
-                      {preview.error}
-                    </p>
-                  )}
-                  <label className="pos-booking-field" style={{ marginTop: 16 }}>
-                    {labelUi('Tìm booking')}
+                <div className="domain-fields">
+                  <label>
+                    {labelUi('Tên khách')}
                     <input
-                      type="search"
                       maxLength={160}
-                      value={bookingQuery}
-                      placeholder="Tên khách, phòng hoặc mã booking"
-                      onChange={(e) => setBookingQuery(e.target.value)}
+                      value={form.customerName}
+                      onChange={(e) => setForm((old) => ({ ...old, customerName: e.target.value }))}
                     />
                   </label>
-                  {bookingStatus && (
-                    <p role="status" className="pos-booking-status">
-                      {bookingStatus}
-                    </p>
-                  )}
-                  <label className="pos-booking-field">
-                    {labelUi('Ghi vào booking')}
-                    <select value={bookingId} onChange={(e) => setBookingId(e.target.value)}>
-                      <option value="">{labelUi('Khách lẻ · thu tại POS')}</option>
-                      {shownBookings.map((row) => (
-                        <option key={row.id} value={row.id}>
-                          {bookingLabel(row)}
-                        </option>
-                      ))}
-                    </select>
+                  <label>
+                    {tUi('common.notes')}
+                    <input
+                      maxLength={500}
+                      value={form.note}
+                      onChange={(e) => setForm((old) => ({ ...old, note: e.target.value }))}
+                    />
                   </label>
-                  {chosenBooking && (
-                    <dl className="pos-booking-preview" aria-label={labelUi('Booking đã chọn')}>
-                      <dt>{labelUi('Khách')}</dt>
-                      <dd>{chosenBooking.guest || '—'}</dd>
-                      <dt>{labelUi('Phòng')}</dt>
-                      <dd>{bookingRooms(chosenBooking).join(', ') || '—'}</dd>
-                      <dt>{labelUi('Lưu trú')}</dt>
-                      <dd>
-                        {chosenBooking.checkIn || '?'} → {chosenBooking.checkOut || '?'}
-                      </dd>
-                      <dt>{labelUi('Trạng thái')}</dt>
-                      <dd>{statusLabels[chosenBooking.status] || chosenBooking.status || '—'}</dd>
-                      <dt>{labelUi('Tiền tệ')}</dt>
-                      <dd>{chosenBooking.currency || '—'}</dd>
-                      <dt>{labelUi('Mã booking')}</dt>
-                      <dd>{chosenBooking.id}</dd>
-                    </dl>
-                  )}
-                  {bookingStale && !posting && (
-                    <p role="status" className="pos-booking-warning domain-error">
-                      {labelUi(
-                        'Booking đã chọn không còn hợp lệ (cần đã xác nhận hoặc đang ở, cùng tiền tệ hóa đơn). Chọn booking khác hoặc khách lẻ trước khi ghi nhận.',
-                      )}
-                    </p>
-                  )}
-                  <div className="domain-fields" style={{ marginTop: 16 }}>
-                    <button
-                      disabled={!form.items.length || Boolean(preview.error)}
-                      onClick={() => run(save)}
-                    >
-                      {labelUi('Lưu nháp')}
-                    </button>
-                    <button
-                      className="primary"
-                      disabled={!form.items.length || Boolean(preview.error)}
-                      onClick={() => run(post)}
-                    >
-                      {labelUi('Ghi nhận hóa đơn')}
-                    </button>
-                  </div>
                 </div>
-              )}
-            </fieldset>
-            {posting && (
-              <p role="status">
-                {labelUi('Đang chờ xác nhận ghi nhận hóa đơn.')}{' '}
-                <button disabled={busy} onClick={() => run(post)}>
-                  {labelUi('Kiểm tra và thử lại')}
-                </button>
-              </p>
-            )}
-            {invoice && (
-              <p>
-                {labelUi('Tổng đã lưu:')} <strong>{fmt(invoice.total)}</strong> · Đã thu:{' '}
-                {fmt(invoice.paid)} · Còn lại: {fmt(invoice.balance)}
-              </p>
-            )}
-            {invoice?.status === 'POSTED' && invoice.bookingId && (
-              <p>
-                Đã ghi chi phí vào booking {invoice.bookingId}.{' '}
-                <Link
-                  to={
-                    '/id/reservations?' +
-                    new URLSearchParams({ booking: invoice.bookingId, tab: 'payments' })
-                  }
-                  aria-disabled={busy || undefined}
-                  tabIndex={busy ? -1 : undefined}
-                  onClick={(event) => {
-                    if (inFlight.current) event.preventDefault()
-                  }}
+                <div
+                  role="region"
+                  aria-label="Dòng hóa đơn dịch vụ"
+                  tabIndex={0}
+                  style={{ overflowX: 'auto' }}
                 >
-                  Mở thanh toán booking
-                </Link>
-              </p>
-            )}
-            {invoice?.status === 'POSTED' && !invoice.bookingId && (
-              <>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    run(async () => {
-                      const updated = await p.payPosInvoice(invoice.id, {
-                        ...payment,
-                        amount: decimalInput(payment.amount, {
-                          min: '0.0001',
-                          max: invoice.balance,
-                        }),
-                      })
-                      setInvoice(updated)
-                      setPayment((old) => ({ ...old, amount: updated.balance }))
-                    })
-                  }}
-                >
-                  <h2>{tUi('rooms.payment')}</h2>
-                  <fieldset
-                    disabled={busy || !p.access('payments.write').allowed}
-                    style={{ border: 0, padding: 0 }}
-                  >
-                    <div className="domain-fields">
-                      <label>
-                        {labelUi('Số tiền')}
-                        <input
-                          required
-                          type="text"
-                          inputMode="decimal"
-                          pattern="[0-9]{1,15}([.][0-9]{1,4})?"
-                          maxLength={20}
-                          min="0.0001"
-                          step="0.0001"
-                          value={payment.amount}
-                          onChange={(e) =>
-                            setPayment((old) => ({ ...old, amount: e.target.value }))
-                          }
-                        />
-                      </label>
-                      <label>
-                        {labelUi('Phương thức')}
-                        <select
-                          required
-                          value={payment.methodId}
-                          onChange={(e) =>
-                            setPayment((old) => ({ ...old, methodId: e.target.value }))
-                          }
-                        >
-                          <option value="">{labelUi('Chọn phương thức')}</option>
-                          {p.paymentMethods
-                            .filter((row) => row.active !== false)
-                            .map((row) => (
-                              <option key={row.id} value={row.id}>
-                                {row.name}
-                              </option>
-                            ))}
-                        </select>
-                      </label>
-                      <label>
-                        {labelUi('Quỹ thu')}
-                        <select
-                          required
-                          value={payment.fundId}
-                          onChange={(e) =>
-                            setPayment((old) => ({ ...old, fundId: e.target.value }))
-                          }
-                        >
-                          <option value="">{labelUi('Chọn quỹ')}</option>
-                          {p.funds
-                            .filter(
-                              (row) =>
-                                row.active !== false &&
-                                (row.currency || p.settings.currency) === invoice.currency,
-                            )
-                            .map((row) => (
-                              <option key={row.id} value={row.id}>
-                                {row.name}
-                              </option>
-                            ))}
-                        </select>
-                      </label>
-                    </div>
-                    <button className="success">{labelUi('Thu tiền')}</button>
-                  </fieldset>
-                </form>
-                {!!invoice.payments.length && (
-                  <>
-                    <h2 style={{ marginTop: 24 }}>{labelUi('Các khoản thanh toán')}</h2>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>{tUi('common.date')}</th>
-                          <th>{labelUi('Quỹ')}</th>
-                          <th>{labelUi('Đã thu')}</th>
-                          <th>{labelUi('Đã hoàn')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {invoice.payments.map((row) => (
-                          <tr key={row.id}>
-                            <td>{timestamp(row.createdAt, p.settings.timezone)}</td>
-                            <td>{row.fund}</td>
-                            <td>{fmt(row.amount)}</td>
-                            <td>{fmt(row.refunded)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        run(async () => {
-                          const updated = await p.refundPosInvoice(invoice.id, refund.paymentId, {
-                            amount: decimalInput(refund.amount, { min: '0.0001' }),
-                            reason: refund.reason,
-                          })
-                          setInvoice(updated)
-                          setPayment((old) => ({ ...old, amount: updated.balance }))
-                          setRefund({ paymentId: '', amount: '', reason: '' })
-                        })
-                      }}
-                    >
-                      <fieldset
-                        disabled={busy || !p.access('payments.write').allowed}
-                        style={{ border: 0, padding: 0 }}
-                      >
-                        <div className="domain-fields">
-                          <label>
-                            {labelUi('Khoản hoàn')}
-                            <select
-                              required
-                              value={refund.paymentId}
-                              onChange={(e) =>
-                                setRefund((old) => ({ ...old, paymentId: e.target.value }))
-                              }
-                            >
-                              <option value="">{labelUi('Chọn khoản đã thu')}</option>
-                              {invoice.payments.map((row) => (
-                                <option key={row.id} value={row.id}>
-                                  {row.fund} · {fmt(row.amount)}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <label>
-                            {labelUi('Số tiền hoàn')}
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>{tUi('rooms.services')}</th>
+                        <th>{labelUi('Số lượng')}</th>
+                        <th>{labelUi('Đơn giá')}</th>
+                        <th>{labelUi('Thành tiền')}</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {form.items.map((row, i) => (
+                        <tr key={i}>
+                          <td>{row.description}</td>
+                          <td>
                             <input
-                              required
+                              aria-label={'Số lượng ' + row.description}
                               type="text"
                               inputMode="decimal"
                               pattern="[0-9]{1,15}([.][0-9]{1,4})?"
                               maxLength={20}
                               min="0.0001"
                               step="0.0001"
-                              value={refund.amount}
-                              onChange={(e) =>
-                                setRefund((old) => ({ ...old, amount: e.target.value }))
-                              }
+                              value={row.quantity}
+                              onChange={(e) => change(i, 'quantity', e.target.value)}
                             />
-                          </label>
-                          <label>
-                            {labelUi('Lý do hoàn')}
+                          </td>
+                          <td>
                             <input
-                              required
-                              maxLength={500}
-                              pattern=".*\S.*"
-                              value={refund.reason}
-                              onChange={(e) =>
-                                setRefund((old) => ({ ...old, reason: e.target.value }))
-                              }
+                              aria-label={'Đơn giá ' + row.description}
+                              type="text"
+                              inputMode="decimal"
+                              pattern="[0-9]{1,15}([.][0-9]{1,4})?"
+                              maxLength={20}
+                              min="0"
+                              step="0.0001"
+                              value={row.unitPrice}
+                              onChange={(e) => change(i, 'unitPrice', e.target.value)}
                             />
-                          </label>
-                        </div>
-                        <button>{labelUi('Hoàn tiền')}</button>
-                      </fieldset>
-                    </form>
-                  </>
-                )}
-              </>
-            )}
-            {invoice && invoice.status !== 'CANCELLED' && p.access('pos.cancel').allowed && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  run(async () => setInvoice(await p.cancelPosInvoice(invoice.id, { reason })))
-                }}
-                style={{ marginTop: 24 }}
-              >
-                <div className="domain-fields">
-                  <label>
-                    {labelUi('Lý do hủy hóa đơn')}
-                    <input
-                      required
-                      maxLength={500}
-                      pattern=".*\S.*"
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                    />
-                  </label>
-                  <button disabled={busy}>{labelUi('Hủy và ghi giao dịch đối ứng')}</button>
-                </div>
-              </form>
-            )}
-            {invoice?.status === 'CANCELLED' && <p>Lý do hủy: {invoice.cancellationReason}</p>}
-          </div>
-          {draft && (
-            <section className="domain-panel pos-catalog" aria-label={labelUi('Chọn dịch vụ')}>
-              <div className="pos-catalog-head">
-                <h2>{labelUi('Chọn dịch vụ')}</h2>
-                <button type="button" onClick={showSummary}>
-                  {labelUi('Xem hóa đơn')}
-                </button>
-              </div>
-              <div className="domain-fields">
-                <label>
-                  {labelUi('Nhóm dịch vụ')}
-                  <select
-                    value={category}
-                    onChange={(e) => {
-                      setCategory(e.target.value)
-                      setServicePage(1)
-                    }}
-                  >
-                    <option value="">{tUi('rooms.all')}</option>
-                    {p.serviceCategories
-                      .filter((row) => row.active !== false)
-                      .map((row) => (
-                        <option key={row.id}>{row.name}</option>
+                          </td>
+                          <td className="pos-line-amount">
+                            {preview.lines[i]?.amount == null ? '—' : fmt(preview.lines[i].amount)}
+                          </td>
+                          <td>
+                            <button
+                              onClick={() =>
+                                setForm((old) => ({
+                                  ...old,
+                                  items: old.items.filter((_, index) => index !== i),
+                                }))
+                              }
+                            >
+                              {labelUi('Bỏ')}
+                            </button>
+                          </td>
+                        </tr>
                       ))}
-                  </select>
-                </label>
-                <label>
-                  {labelUi('Tìm dịch vụ')}
-                  <input
-                    type="search"
-                    maxLength={160}
-                    value={serviceQuery}
-                    placeholder="Tên, mã hoặc SKU"
-                    onChange={(e) => {
-                      setServiceQuery(e.target.value)
-                      setServicePage(1)
-                    }}
-                  />
-                </label>
-              </div>
-              {visibleServices.length ? (
-                <div className="pos-service-grid" role="group" aria-label="Danh sách dịch vụ">
-                  {visibleServices.map((row) => (
-                    <button
-                      key={row.id}
-                      type="button"
-                      disabled={busy || Boolean(posting) || !p.access('pos.write').allowed}
-                      onClick={() =>
-                        setForm((old) => ({
-                          ...old,
-                          items: old.items.some((item) => item.serviceId === row.id)
-                            ? old.items
-                            : [
-                                ...old.items,
-                                {
-                                  serviceId: row.id,
-                                  description: row.name,
-                                  quantity: '1',
-                                  unitPrice: String(row.price),
-                                },
-                              ],
-                        }))
-                      }
-                    >
-                      {row.name}
-                      <br />
-                      {fmt(row.price)}
-                    </button>
-                  ))}
+                    </tbody>
+                  </table>
                 </div>
-              ) : (
+                {draft && (
+                  <div
+                    ref={summaryRef}
+                    tabIndex={-1}
+                    role="group"
+                    aria-label={labelUi('Tổng và thao tác hóa đơn')}
+                    className="pos-draft-summary"
+                  >
+                    <p className="pos-draft-total">
+                      {labelUi('Tổng dự kiến:')}{' '}
+                      <strong>{preview.total == null ? '—' : fmt(preview.total)}</strong>
+                    </p>
+                    {preview.error && (
+                      <p role="alert" className="domain-error">
+                        {preview.error}
+                      </p>
+                    )}
+                    <label className="pos-booking-field" style={{ marginTop: 16 }}>
+                      {labelUi('Tìm booking')}
+                      <input
+                        type="search"
+                        maxLength={160}
+                        value={bookingQuery}
+                        placeholder="Tên khách, phòng hoặc mã booking"
+                        onChange={(e) => setBookingQuery(e.target.value)}
+                      />
+                    </label>
+                    {bookingStatus && (
+                      <p role="status" className="pos-booking-status">
+                        {bookingStatus}
+                      </p>
+                    )}
+                    <label className="pos-booking-field">
+                      {labelUi('Ghi vào booking')}
+                      <select value={bookingId} onChange={(e) => setBookingId(e.target.value)}>
+                        <option value="">{labelUi('Khách lẻ · thu tại POS')}</option>
+                        {shownBookings.map((row) => (
+                          <option key={row.id} value={row.id}>
+                            {bookingLabel(row)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {chosenBooking && (
+                      <dl className="pos-booking-preview" aria-label={labelUi('Booking đã chọn')}>
+                        <dt>{labelUi('Khách')}</dt>
+                        <dd>{chosenBooking.guest || '—'}</dd>
+                        <dt>{labelUi('Phòng')}</dt>
+                        <dd>{bookingRooms(chosenBooking).join(', ') || '—'}</dd>
+                        <dt>{labelUi('Lưu trú')}</dt>
+                        <dd>
+                          {chosenBooking.checkIn || '?'} → {chosenBooking.checkOut || '?'}
+                        </dd>
+                        <dt>{labelUi('Trạng thái')}</dt>
+                        <dd>{statusLabels[chosenBooking.status] || chosenBooking.status || '—'}</dd>
+                        <dt>{labelUi('Tiền tệ')}</dt>
+                        <dd>{chosenBooking.currency || '—'}</dd>
+                        <dt>{labelUi('Mã booking')}</dt>
+                        <dd>{chosenBooking.id}</dd>
+                      </dl>
+                    )}
+                    {bookingStale && !posting && (
+                      <p role="status" className="pos-booking-warning domain-error">
+                        {labelUi(
+                          'Booking đã chọn không còn hợp lệ (cần đã xác nhận hoặc đang ở, cùng tiền tệ hóa đơn). Chọn booking khác hoặc khách lẻ trước khi ghi nhận.',
+                        )}
+                      </p>
+                    )}
+                    <div className="domain-fields" style={{ marginTop: 16 }}>
+                      <button
+                        disabled={!form.items.length || Boolean(preview.error)}
+                        onClick={() => run(save)}
+                      >
+                        {labelUi('Lưu nháp')}
+                      </button>
+                      <button
+                        className="primary"
+                        disabled={!form.items.length || Boolean(preview.error)}
+                        onClick={() => run(post)}
+                      >
+                        {labelUi('Ghi nhận hóa đơn')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </fieldset>
+              {posting && (
                 <p role="status">
-                  {activeServices.length
-                    ? labelUi('Không có dịch vụ phù hợp.')
-                    : labelUi('Chưa có dịch vụ đang hoạt động.')}
+                  {labelUi('Đang chờ xác nhận ghi nhận hóa đơn.')}{' '}
+                  <button disabled={busy} onClick={() => run(post)}>
+                    {labelUi('Kiểm tra và thử lại')}
+                  </button>
                 </p>
               )}
-              {matchedServices.length > SERVICE_PAGE_SIZE && (
-                <div className="domain-toolbar pos-service-pager">
-                  <span>
-                    Trang {currentServicePage}/{servicePages} · {matchedServices.length} dịch vụ
-                  </span>
-                  <div>
-                    <button
-                      type="button"
-                      disabled={currentServicePage <= 1}
-                      onClick={() => setServicePage(currentServicePage - 1)}
-                    >
-                      {labelUi('Trang dịch vụ trước')}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={currentServicePage >= servicePages}
-                      onClick={() => setServicePage(currentServicePage + 1)}
-                    >
-                      {labelUi('Trang dịch vụ sau')}
-                    </button>
-                  </div>
-                </div>
+              {invoice && (
+                <p>
+                  {labelUi('Tổng đã lưu:')} <strong>{fmt(invoice.total)}</strong> · Đã thu:{' '}
+                  {fmt(invoice.paid)} · Còn lại: {fmt(invoice.balance)}
+                </p>
               )}
-            </section>
-          )}
-        </div>
+              {invoice?.status === 'POSTED' && invoice.bookingId && (
+                <p>
+                  Đã ghi chi phí vào booking {invoice.bookingId}.{' '}
+                  <Link
+                    to={
+                      '/id/reservations?' +
+                      new URLSearchParams({ booking: invoice.bookingId, tab: 'payments' })
+                    }
+                    aria-disabled={busy || undefined}
+                    tabIndex={busy ? -1 : undefined}
+                    onClick={(event) => {
+                      if (inFlight.current) event.preventDefault()
+                    }}
+                  >
+                    Mở thanh toán booking
+                  </Link>
+                </p>
+              )}
+              {invoice?.status === 'POSTED' && !invoice.bookingId && (
+                <>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      run(async () => {
+                        const updated = await p.payPosInvoice(invoice.id, {
+                          ...payment,
+                          amount: decimalInput(payment.amount, {
+                            min: '0.0001',
+                            max: invoice.balance,
+                          }),
+                        })
+                        setInvoice(updated)
+                        setPayment((old) => ({ ...old, amount: updated.balance }))
+                      })
+                    }}
+                  >
+                    <h2>{tUi('rooms.payment')}</h2>
+                    <fieldset
+                      disabled={busy || !p.access('payments.write').allowed}
+                      style={{ border: 0, padding: 0 }}
+                    >
+                      <div className="domain-fields">
+                        <label>
+                          {labelUi('Số tiền')}
+                          <input
+                            required
+                            type="text"
+                            inputMode="decimal"
+                            pattern="[0-9]{1,15}([.][0-9]{1,4})?"
+                            maxLength={20}
+                            min="0.0001"
+                            step="0.0001"
+                            value={payment.amount}
+                            onChange={(e) =>
+                              setPayment((old) => ({ ...old, amount: e.target.value }))
+                            }
+                          />
+                        </label>
+                        <label>
+                          {labelUi('Phương thức')}
+                          <select
+                            required
+                            value={payment.methodId}
+                            onChange={(e) =>
+                              setPayment((old) => ({ ...old, methodId: e.target.value }))
+                            }
+                          >
+                            <option value="">{labelUi('Chọn phương thức')}</option>
+                            {p.paymentMethods
+                              .filter((row) => row.active !== false)
+                              .map((row) => (
+                                <option key={row.id} value={row.id}>
+                                  {row.name}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                        <label>
+                          {labelUi('Quỹ thu')}
+                          <select
+                            required
+                            value={payment.fundId}
+                            onChange={(e) =>
+                              setPayment((old) => ({ ...old, fundId: e.target.value }))
+                            }
+                          >
+                            <option value="">{labelUi('Chọn quỹ')}</option>
+                            {p.funds
+                              .filter(
+                                (row) =>
+                                  row.active !== false &&
+                                  (row.currency || p.settings.currency) === invoice.currency,
+                              )
+                              .map((row) => (
+                                <option key={row.id} value={row.id}>
+                                  {row.name}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                      </div>
+                      <button className="success">{labelUi('Thu tiền')}</button>
+                    </fieldset>
+                  </form>
+                  {!!invoice.payments.length && (
+                    <>
+                      <h2 style={{ marginTop: 24 }}>{labelUi('Các khoản thanh toán')}</h2>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>{tUi('common.date')}</th>
+                            <th>{labelUi('Quỹ')}</th>
+                            <th>{labelUi('Đã thu')}</th>
+                            <th>{labelUi('Đã hoàn')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {invoice.payments.map((row) => (
+                            <tr key={row.id}>
+                              <td>{timestamp(row.createdAt, p.settings.timezone)}</td>
+                              <td>{row.fund}</td>
+                              <td>{fmt(row.amount)}</td>
+                              <td>{fmt(row.refunded)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          run(async () => {
+                            const updated = await p.refundPosInvoice(invoice.id, refund.paymentId, {
+                              amount: decimalInput(refund.amount, { min: '0.0001' }),
+                              reason: refund.reason,
+                            })
+                            setInvoice(updated)
+                            setPayment((old) => ({ ...old, amount: updated.balance }))
+                            setRefund({ paymentId: '', amount: '', reason: '' })
+                          })
+                        }}
+                      >
+                        <fieldset
+                          disabled={busy || !p.access('payments.write').allowed}
+                          style={{ border: 0, padding: 0 }}
+                        >
+                          <div className="domain-fields">
+                            <label>
+                              {labelUi('Khoản hoàn')}
+                              <select
+                                required
+                                value={refund.paymentId}
+                                onChange={(e) =>
+                                  setRefund((old) => ({ ...old, paymentId: e.target.value }))
+                                }
+                              >
+                                <option value="">{labelUi('Chọn khoản đã thu')}</option>
+                                {invoice.payments.map((row) => (
+                                  <option key={row.id} value={row.id}>
+                                    {row.fund} · {fmt(row.amount)}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label>
+                              {labelUi('Số tiền hoàn')}
+                              <input
+                                required
+                                type="text"
+                                inputMode="decimal"
+                                pattern="[0-9]{1,15}([.][0-9]{1,4})?"
+                                maxLength={20}
+                                min="0.0001"
+                                step="0.0001"
+                                value={refund.amount}
+                                onChange={(e) =>
+                                  setRefund((old) => ({ ...old, amount: e.target.value }))
+                                }
+                              />
+                            </label>
+                            <label>
+                              {labelUi('Lý do hoàn')}
+                              <input
+                                required
+                                maxLength={500}
+                                pattern=".*\S.*"
+                                value={refund.reason}
+                                onChange={(e) =>
+                                  setRefund((old) => ({ ...old, reason: e.target.value }))
+                                }
+                              />
+                            </label>
+                          </div>
+                          <button>{labelUi('Hoàn tiền')}</button>
+                        </fieldset>
+                      </form>
+                    </>
+                  )}
+                </>
+              )}
+              {invoice && invoice.status !== 'CANCELLED' && p.access('pos.cancel').allowed && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    run(async () => setInvoice(await p.cancelPosInvoice(invoice.id, { reason })))
+                  }}
+                  style={{ marginTop: 24 }}
+                >
+                  <div className="domain-fields">
+                    <label>
+                      {labelUi('Lý do hủy hóa đơn')}
+                      <input
+                        required
+                        maxLength={500}
+                        pattern=".*\S.*"
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                      />
+                    </label>
+                    <button disabled={busy}>{labelUi('Hủy và ghi giao dịch đối ứng')}</button>
+                  </div>
+                </form>
+              )}
+              {invoice?.status === 'CANCELLED' && <p>Lý do hủy: {invoice.cancellationReason}</p>}
+            </div>
+            {draft && (
+              <section className="domain-panel pos-catalog" aria-label={labelUi('Chọn dịch vụ')}>
+                <div className="pos-catalog-head">
+                  <h2>{labelUi('Chọn dịch vụ')}</h2>
+                  <button type="button" onClick={showSummary}>
+                    {labelUi('Xem hóa đơn')}
+                  </button>
+                </div>
+                <div className="domain-fields">
+                  <label>
+                    {labelUi('Nhóm dịch vụ')}
+                    <select
+                      value={category}
+                      onChange={(e) => {
+                        setCategory(e.target.value)
+                        setServicePage(1)
+                      }}
+                    >
+                      <option value="">{tUi('rooms.all')}</option>
+                      {p.serviceCategories
+                        .filter((row) => row.active !== false)
+                        .map((row) => (
+                          <option key={row.id}>{row.name}</option>
+                        ))}
+                    </select>
+                  </label>
+                  <label>
+                    {labelUi('Tìm dịch vụ')}
+                    <input
+                      type="search"
+                      maxLength={160}
+                      value={serviceQuery}
+                      placeholder="Tên, mã hoặc SKU"
+                      onChange={(e) => {
+                        setServiceQuery(e.target.value)
+                        setServicePage(1)
+                      }}
+                    />
+                  </label>
+                </div>
+                {visibleServices.length ? (
+                  <div className="pos-service-grid" role="group" aria-label="Danh sách dịch vụ">
+                    {visibleServices.map((row) => (
+                      <button
+                        key={row.id}
+                        type="button"
+                        disabled={busy || Boolean(posting) || !p.access('pos.write').allowed}
+                        onClick={() =>
+                          setForm((old) => ({
+                            ...old,
+                            items: old.items.some((item) => item.serviceId === row.id)
+                              ? old.items
+                              : [
+                                  ...old.items,
+                                  {
+                                    serviceId: row.id,
+                                    description: row.name,
+                                    quantity: '1',
+                                    unitPrice: String(row.price),
+                                  },
+                                ],
+                          }))
+                        }
+                      >
+                        {row.name}
+                        <br />
+                        {fmt(row.price)}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p role="status">
+                    {activeServices.length
+                      ? labelUi('Không có dịch vụ phù hợp.')
+                      : labelUi('Chưa có dịch vụ đang hoạt động.')}
+                  </p>
+                )}
+                {matchedServices.length > SERVICE_PAGE_SIZE && (
+                  <div className="domain-toolbar pos-service-pager">
+                    <span>
+                      Trang {currentServicePage}/{servicePages} · {matchedServices.length} dịch vụ
+                    </span>
+                    <div>
+                      <button
+                        type="button"
+                        disabled={currentServicePage <= 1}
+                        onClick={() => setServicePage(currentServicePage - 1)}
+                      >
+                        {labelUi('Trang dịch vụ trước')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={currentServicePage >= servicePages}
+                        onClick={() => setServicePage(currentServicePage + 1)}
+                      >
+                        {labelUi('Trang dịch vụ sau')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
+        </FormDialog>
       )}
     </div>
   )

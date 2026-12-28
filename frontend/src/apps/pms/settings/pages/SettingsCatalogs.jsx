@@ -1,3 +1,4 @@
+import FormDialog from '../../components/FormDialog.jsx'
 import { emailInput, emailPattern } from '../../../../shared/lib/validation.js'
 import { catalogNumericInput, plainNumber } from './catalogForm.js'
 import React, { useEffect, useId, useRef, useState } from 'react'
@@ -126,6 +127,7 @@ export function MasterGrid({
   transform,
   activation = false,
   searchable = false,
+  onRowOpen,
 }) {
   useI18n()
   const pms = usePms()
@@ -152,7 +154,9 @@ export function MasterGrid({
   const categoryOptions = fields.find((field) => field.key === 'category')?.options
   const blank = () =>
     Object.fromEntries(
-      fields.map((field) => [field.key, field.default ?? (field.type === 'number' ? 0 : '')]),
+      fields
+        .filter((field) => !field.readOnly)
+        .map((field) => [field.key, field.default ?? (field.type === 'number' ? 0 : '')]),
     )
   const optionsFor = (field) => [
     ...(field.options || []),
@@ -196,7 +200,7 @@ export function MasterGrid({
         delete item.code
       }
       for (const field of fields)
-        if (field.type === 'number')
+        if (field.type === 'number' && !field.readOnly)
           item[field.key] = catalogNumericInput(field.key, item[field.key])
       if (!editing && item.id && (pms[catalog] || []).some((row) => row.id === item.id))
         throw new Error(tUi('settings.duplicateCode'))
@@ -315,192 +319,216 @@ export function MasterGrid({
       )}
 
       {canWrite && draft && (
-        <form className="pms-catalog-editor" onSubmit={save} data-workspace-draft>
-          <fieldset disabled={busy}>
-            <div className="pms-catalog-editor-heading">
-              <h3>
-                {tUi(editing ? 'settings.catalogEdit' : 'settings.catalogAdd')}
-                <span>{labelUi(title)}</span>
-              </h3>
-              <button
-                type="button"
-                className="pms-catalog-icon-button"
-                aria-label={tUi('common.close')}
-                onClick={closeEditor}
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            </div>
-            <div className="pms-catalog-form-grid">
-              {fields.map((field, index) => (
-                <div
-                  className={`pms-catalog-field${field.key === 'roomNumbers' ? ' is-wide' : ''}${field.type === 'checkbox' ? ' is-checkbox' : ''}`}
-                  key={field.key}
+        <FormDialog title={title} busy={busy} error={error} onClose={closeEditor}>
+          <form className="pms-catalog-editor" onSubmit={save} data-workspace-draft>
+            <fieldset disabled={busy}>
+              <div className="pms-catalog-editor-heading">
+                <h3>
+                  {tUi(editing ? 'settings.catalogEdit' : 'settings.catalogAdd')}
+                  <span>{labelUi(title)}</span>
+                </h3>
+                <button
+                  type="button"
+                  className="pms-catalog-icon-button"
+                  aria-label={tUi('common.close')}
+                  onClick={closeEditor}
                 >
-                  <label htmlFor={`${formId}-${field.key}`}>{labelUi(field.label)}</label>
-                  {field.type === 'checkbox' ? (
-                    <input
-                      id={`${formId}-${field.key}`}
-                      autoFocus={index === 0}
-                      type="checkbox"
-                      checked={!!draft[field.key]}
-                      onChange={(event) =>
-                        setDraft((current) => ({ ...current, [field.key]: event.target.checked }))
-                      }
-                    />
-                  ) : field.options ? (
-                    <>
-                      <div className="pms-catalog-select-row">
-                        <select
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="pms-catalog-form-grid">
+                {fields
+                  .filter((field) => !field.readOnly)
+                  .map((field, index) => (
+                    <div
+                      className={`pms-catalog-field${field.key === 'roomNumbers' ? ' is-wide' : ''}${field.type === 'checkbox' ? ' is-checkbox' : ''}`}
+                      key={field.key}
+                    >
+                      <label htmlFor={`${formId}-${field.key}`}>{labelUi(field.label)}</label>
+                      {field.type === 'checkbox' ? (
+                        <input
                           id={`${formId}-${field.key}`}
                           autoFocus={index === 0}
-                          aria-describedby={field.hint ? `${formId}-${field.key}-hint` : undefined}
+                          type="checkbox"
+                          checked={!!draft[field.key]}
+                          onChange={(event) =>
+                            setDraft((current) => ({
+                              ...current,
+                              [field.key]: event.target.checked,
+                            }))
+                          }
+                        />
+                      ) : field.options ? (
+                        <>
+                          <div className="pms-catalog-select-row">
+                            <select
+                              id={`${formId}-${field.key}`}
+                              autoFocus={index === 0}
+                              aria-describedby={
+                                field.hint ? `${formId}-${field.key}-hint` : undefined
+                              }
+                              value={draft[field.key] ?? ''}
+                              onChange={(event) =>
+                                setDraft((current) => ({
+                                  ...current,
+                                  [field.key]: event.target.value,
+                                }))
+                              }
+                            >
+                              <option value="">{tUi('common.select')}</option>
+                              {optionsFor(field).map((option) => (
+                                <option
+                                  key={option.value ?? option}
+                                  value={option.value ?? option}
+                                  disabled={option.disabled}
+                                >
+                                  {option.label ?? option}
+                                </option>
+                              ))}
+                            </select>
+                            {field.createOption && (
+                              <button
+                                type="button"
+                                className="pms-catalog-button"
+                                aria-label={tUi('settings.addOption', {
+                                  field: labelUi(field.label),
+                                })}
+                                aria-haspopup="dialog"
+                                disabled={Boolean(newOption)}
+                                onClick={() => {
+                                  setNewOption({ key: field.key, name: '' })
+                                  setError('')
+                                }}
+                              >
+                                <Plus size={16} aria-hidden="true" />
+                                {tUi('settings.catalogAdd')}
+                              </button>
+                            )}
+                          </div>
+                          {newOption?.key === field.key && (
+                            <FormDialog
+                              title={labelUi(field.label)}
+                              busy={busy}
+                              error={error}
+                              onClose={() => setNewOption(null)}
+                            >
+                              <div className="pms-catalog-create-option">
+                                <label htmlFor={`${formId}-${field.key}-new`}>
+                                  {tUi('settings.addOption', { field: labelUi(field.label) })}
+                                </label>
+                                <input
+                                  id={`${formId}-${field.key}-new`}
+                                  autoFocus
+                                  maxLength={field.maxLength || 160}
+                                  value={newOption.name}
+                                  onChange={(event) =>
+                                    setNewOption((current) => ({
+                                      ...current,
+                                      name: event.target.value,
+                                    }))
+                                  }
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'Enter') {
+                                      event.preventDefault()
+                                      event.stopPropagation()
+                                      createOption(field)
+                                    }
+                                    if (event.key === 'Escape') {
+                                      event.preventDefault()
+                                      event.stopPropagation()
+                                      setNewOption(null)
+                                    }
+                                  }}
+                                />
+                                <div>
+                                  <button
+                                    type="button"
+                                    className="pms-catalog-button"
+                                    onClick={() => setNewOption(null)}
+                                  >
+                                    {tUi('common.cancel')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="pms-catalog-button is-primary"
+                                    disabled={!newOption.name.trim()}
+                                    onClick={() => createOption(field)}
+                                  >
+                                    {tUi('common.save')}
+                                  </button>
+                                </div>
+                              </div>
+                            </FormDialog>
+                          )}
+                        </>
+                      ) : (
+                        <input
+                          id={`${formId}-${field.key}`}
+                          autoFocus={index === 0}
+                          type={field.type === 'number' ? 'text' : field.type || 'text'}
+                          inputMode={
+                            field.type === 'number'
+                              ? ['capacity', 'adults', 'children'].includes(field.key)
+                                ? 'numeric'
+                                : 'decimal'
+                              : undefined
+                          }
+                          required={field.type === 'number' || field.key === 'name'}
+                          pattern={
+                            field.type === 'number'
+                              ? ['capacity', 'adults', 'children'].includes(field.key)
+                                ? '[0-9]+'
+                                : '[0-9]{1,15}([.][0-9]{1,4})?'
+                              : field.key === 'name'
+                                ? '.*\\S.*'
+                                : undefined
+                          }
+                          maxLength={
+                            field.key === 'code'
+                              ? 40
+                              : field.key === 'name'
+                                ? 160
+                                : field.type === 'number'
+                                  ? 20
+                                  : undefined
+                          }
+                          readOnly={field.key === 'id' && editing}
                           value={draft[field.key] ?? ''}
+                          placeholder={labelUi(field.label)}
                           onChange={(event) =>
                             setDraft((current) => ({ ...current, [field.key]: event.target.value }))
                           }
-                        >
-                          <option value="">{tUi('common.select')}</option>
-                          {optionsFor(field).map((option) => (
-                            <option
-                              key={option.value ?? option}
-                              value={option.value ?? option}
-                              disabled={option.disabled}
-                            >
-                              {option.label ?? option}
-                            </option>
-                          ))}
-                        </select>
-                        {field.createOption && (
-                          <button
-                            type="button"
-                            className="pms-catalog-button"
-                            aria-label={tUi('settings.addOption', { field: labelUi(field.label) })}
-                            aria-expanded={newOption?.key === field.key}
-                            disabled={Boolean(newOption)}
-                            onClick={() => {
-                              setNewOption({ key: field.key, name: '' })
-                              setError('')
-                            }}
-                          >
-                            <Plus size={16} aria-hidden="true" />
-                            {tUi('settings.catalogAdd')}
-                          </button>
-                        )}
-                      </div>
-                      {newOption?.key === field.key && (
-                        <div className="pms-catalog-create-option">
-                          <label htmlFor={`${formId}-${field.key}-new`}>
-                            {tUi('settings.addOption', { field: labelUi(field.label) })}
-                          </label>
-                          <input
-                            id={`${formId}-${field.key}-new`}
-                            autoFocus
-                            maxLength={field.maxLength || 160}
-                            value={newOption.name}
-                            onChange={(event) =>
-                              setNewOption((current) => ({ ...current, name: event.target.value }))
-                            }
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter') {
-                                event.preventDefault()
-                                event.stopPropagation()
-                                createOption(field)
-                              }
-                              if (event.key === 'Escape') {
-                                event.preventDefault()
-                                event.stopPropagation()
-                                setNewOption(null)
-                              }
-                            }}
-                          />
-                          <div>
-                            <button
-                              type="button"
-                              className="pms-catalog-button"
-                              onClick={() => setNewOption(null)}
-                            >
-                              {tUi('common.cancel')}
-                            </button>
-                            <button
-                              type="button"
-                              className="pms-catalog-button is-primary"
-                              disabled={!newOption.name.trim()}
-                              onClick={() => createOption(field)}
-                            >
-                              {tUi('common.save')}
-                            </button>
-                          </div>
-                        </div>
+                        />
                       )}
-                    </>
-                  ) : (
-                    <input
-                      id={`${formId}-${field.key}`}
-                      autoFocus={index === 0}
-                      type={field.type === 'number' ? 'text' : field.type || 'text'}
-                      inputMode={
-                        field.type === 'number'
-                          ? field.key === 'capacity'
-                            ? 'numeric'
-                            : 'decimal'
-                          : undefined
-                      }
-                      required={field.type === 'number' || field.key === 'name'}
-                      pattern={
-                        field.type === 'number'
-                          ? field.key === 'capacity'
-                            ? '[0-9]+'
-                            : '[0-9]{1,15}([.][0-9]{1,4})?'
-                          : field.key === 'name'
-                            ? '.*\\S.*'
-                            : undefined
-                      }
-                      maxLength={
-                        field.key === 'code'
-                          ? 40
-                          : field.key === 'name'
-                            ? 160
-                            : field.type === 'number'
-                              ? 20
-                              : undefined
-                      }
-                      readOnly={field.key === 'id' && editing}
-                      value={draft[field.key] ?? ''}
-                      placeholder={labelUi(field.label)}
-                      onChange={(event) =>
-                        setDraft((current) => ({ ...current, [field.key]: event.target.value }))
-                      }
-                    />
-                  )}
-                  {field.hint && (
-                    <p id={`${formId}-${field.key}-hint`} className="pms-catalog-field-hint">
-                      {field.hint}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-            {activation && (
-              <div className="pms-catalog-editor-activation">
-                <span>{tUi('common.activate')}</span>
-                <CatalogSwitch
-                  active={draft.active !== false}
-                  label={tUi('settings.enableCatalog')}
-                  onToggle={() =>
-                    setDraft((current) => ({ ...current, active: current.active === false }))
-                  }
-                />
+                      {field.hint && (
+                        <p id={`${formId}-${field.key}-hint`} className="pms-catalog-field-hint">
+                          {field.hint}
+                        </p>
+                      )}
+                    </div>
+                  ))}
               </div>
-            )}
-            <EditorFooter
-              busy={busy}
-              editing={editing}
-              onCancel={closeEditor}
-              disabled={Boolean(newOption)}
-            />
-          </fieldset>
-        </form>
+              {activation && (
+                <div className="pms-catalog-editor-activation">
+                  <span>{tUi('common.activate')}</span>
+                  <CatalogSwitch
+                    active={draft.active !== false}
+                    label={tUi('settings.enableCatalog')}
+                    onToggle={() =>
+                      setDraft((current) => ({ ...current, active: current.active === false }))
+                    }
+                  />
+                </div>
+              )}
+              <EditorFooter
+                busy={busy}
+                editing={editing}
+                onCancel={closeEditor}
+                disabled={Boolean(newOption)}
+              />
+            </fieldset>
+          </form>
+        </FormDialog>
       )}
 
       {searchable && (
@@ -566,7 +594,18 @@ export function MasterGrid({
                             : undefined
                       }
                     >
-                      {renderValue(row, field)}
+                      {field.openDetails && onRowOpen ? (
+                        <button
+                          type="button"
+                          className="pms-catalog-detail-link"
+                          aria-label={`${labelUi(field.key === 'roomNumbers' ? 'Danh sách phòng của' : 'Chi tiết loại phòng')} ${row.name}`}
+                          onClick={() => onRowOpen(row, field.key)}
+                        >
+                          {renderValue(row, field)}
+                        </button>
+                      ) : (
+                        renderValue(row, field)
+                      )}
                     </td>
                   ))}
                   <td>

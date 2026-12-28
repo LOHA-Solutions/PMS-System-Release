@@ -5,7 +5,7 @@ import { useDraftGuard } from '../../../../shared/drafts/DraftGuardProvider.jsx'
 import FormDialog from '../../components/FormDialog'
 import { statusLabels } from '../../data/model.js'
 import { useChannels } from '../useChannels'
-import { channelCompletionAccess, RECONCILIATION_HASH } from '../integration'
+import { channelCompletionAccess } from '../integration'
 import { isHotelCurrency } from '../../../../shared/lib/currencies.js'
 import { decimalInput } from '../../../../shared/lib/number.js'
 import { formatDate } from '../../../../shared/lib/date.js'
@@ -274,7 +274,7 @@ function FinancialDetails({ details = {} }) {
   )
 }
 
-export function ChannelIncidents({ pms, connectionPath, refreshKey = 0 }) {
+export function ChannelIncidents({ pms, reconciliationPath, refreshKey = 0 }) {
   useI18n()
   const location = useLocation()
   const [status, setStatus] = useState('open'),
@@ -357,11 +357,11 @@ export function ChannelIncidents({ pms, connectionPath, refreshKey = 0 }) {
                   </small>
                 )}
                 <IncidentBooking id={row.details?.reservationId} pms={pms} location={location} />
-                {row.errorType === 'inventory_waits_for_reconciliation' && !row.resolvedAt && (
-                  <Link to={connectionPath + RECONCILIATION_HASH}>
-                    {tUi('channels.onboarding.open')}
-                  </Link>
-                )}
+                {reconciliationPath &&
+                  row.errorType === 'inventory_waits_for_reconciliation' &&
+                  !row.resolvedAt && (
+                    <Link to={reconciliationPath}>{tUi('channels.onboarding.open')}</Link>
+                  )}
                 {row.details?.start_date && (
                   <small>
                     {labelUi('Từ ngày:')} {formatDate(row.details.start_date)}{' '}

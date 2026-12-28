@@ -60,7 +60,7 @@ export default function ChannexSourcePicker({ pms, disabled, storageAvailable, o
           ) : (
             <p>
               {labelUi(
-                'Chưa có tài khoản sẵn sàng. Bạn có thể dùng nút Nhập mã & khóa API bên trên.',
+                'Chưa có tài khoản sẵn sàng. Đóng cửa sổ và chọn Nhập mã & khóa API để kết nối thủ công.',
               )}
             </p>
           )}

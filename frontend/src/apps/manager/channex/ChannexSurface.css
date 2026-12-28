@@ -218,3 +218,58 @@
     flex: 1;
   }
 }
+
+.pms-legacy-overlay > .channex-rate-pricing {
+  width: min(860px, 100%);
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.channex-pricing-host {
+  display: contents;
+}
+.channex-rate-pricing form > .channex-editor-hint,
+.channex-rate-pricing form > .channex-editor-section,
+.channex-rate-pricing form > .channex-editor-error {
+  margin: 16px 24px;
+}
+.channex-rate-pricing-table {
+  max-height: 320px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.channex-rate-pricing-table table {
+  width: 100%;
+  min-width: 520px;
+}
+.channex-rate-pricing-table input {
+  min-width: 145px;
+}
+.channex-rate-pricing .channex-weekday-prices {
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+}
+.manager-channex .channex-sales-filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.manager-channex .channex-sales-filters button[aria-pressed='true'] {
+  background: #edf5ff;
+  border-color: #82b2ef;
+  color: #165dac;
+}
+.manager-channex .channex-sales-filters strong {
+  border-radius: 20px;
+  background: #e6edf5;
+  padding: 2px 7px;
+  font-size: 11px;
+}
+.manager-channex .channex-section-heading h2 {
+  margin: 5px 0;
+  font-size: 20px;
+}
+.manager-channex .channex-section-heading p {
+  font-size: 12px;
+  color: var(--text-secondary, #667a91);
+  line-height: 1.6;
+}

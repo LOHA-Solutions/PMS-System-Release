@@ -5,6 +5,7 @@ import {
   Building2,
   ChevronDown,
   Info,
+  History,
   KeyRound,
   LogOut,
   Menu,
@@ -86,6 +87,7 @@ export default function Header({ onOpenNavigation }) {
   }
   const links = [
     { to: '/id/profile', label: 'Hồ sơ cá nhân', icon: UserRound },
+    { to: '/id/profile?tab=activity', label: 'Lịch sử thao tác', icon: History },
     { to: '/id/profile?tab=security', label: 'Đổi mật khẩu', icon: KeyRound },
     { to: settingsPath, label: 'Cài đặt hệ thống', icon: Settings },
     { to: '/id/users', label: 'Quản lý người dùng', icon: Users },

@@ -25,6 +25,7 @@ EVENTS = {
     "ROOM_MAINTENANCE": ("HIGH", ["HOTEL_OWNER", "FRONT_DESK", "HOUSEKEEPING"]),
     "PAYMENT_RECEIVED": ("MEDIUM", ["HOTEL_OWNER", "FRONT_DESK", "ACCOUNTANT"]),
     "OTA_SYNC_ERROR": ("HIGH", ["HOTEL_OWNER", "FRONT_DESK"]),
+    "OTA_SYNC_COMPLETED": ("LOW", ["HOTEL_OWNER", "FRONT_DESK"]),
 }
 AUDIT_EVENTS = {
     "reservation.created": "NEW_BOOKING",
@@ -38,6 +39,12 @@ AUDIT_EVENTS = {
 
 
 def event_code(entry):
+    if (
+        entry.event == "channel.synced"
+        and entry.details.get("kind") == "push_ari"
+        and entry.details.get("changesCompleted") is True
+    ):
+        return "OTA_SYNC_COMPLETED"
     if entry.event == "channel.sync_error" and entry.details.get("status") == "queued":
         return None
     if entry.event.startswith("room.") and entry.details.get("from") == entry.details.get(

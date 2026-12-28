@@ -1,0 +1,227 @@
+/* This shared popup owns its table styles on both the PMS and Manager sites. */
+.pms-legacy-overlay > .channex-rate-pricing {
+  width: min(1040px, 100%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.channex-rate-pricing > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 14px 16px 0;
+  overflow: auto;
+}
+.channex-rate-pricing .channex-editor-heading {
+  padding: 14px 16px;
+}
+.channex-rate-pricing form > .channex-editor-hint,
+.channex-rate-pricing form > .channex-editor-section,
+.channex-rate-pricing form > .channex-editor-error {
+  margin: 0 0 12px;
+}
+.channex-rate-pricing .channex-editor-fields {
+  gap: 12px;
+}
+.channex-rate-pricing .channex-editor-grid {
+  gap: 12px;
+}
+.channex-rate-pricing .channex-editor-grid .date-input-control {
+  width: 100%;
+}
+.channex-pricing-help summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.channex-pricing-help p {
+  margin: 8px 0 0;
+  font-size: inherit;
+  line-height: 1.7;
+}
+.channex-rate-pricing .channex-editor-section {
+  padding-top: 12px;
+}
+.channex-rate-pricing .channex-pricing-mode {
+  display: inline-flex;
+  justify-self: start;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--manager-line, #dce5ed);
+  border-radius: 9px;
+  background: var(--manager-soft, #f3f7fa);
+}
+.channex-rate-pricing .channex-pricing-mode > button {
+  border-color: transparent;
+  min-height: 34px;
+  padding: 7px 16px;
+  background: transparent;
+}
+.channex-rate-pricing .channex-pricing-mode > button[aria-pressed='true'] {
+  background: var(--manager-surface, #fff);
+  border-color: var(--manager-line, #dce5ed);
+  color: var(--manager-accent, #086ab4);
+  box-shadow: 0 1px 3px #17324b0d;
+}
+.channex-pricing-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+}
+.channex-pricing-summary strong {
+  margin-right: auto;
+  font-size: 14px;
+}
+.channex-pricing-summary span {
+  border: 1px solid var(--manager-line, #dce5ed);
+  border-radius: 5px;
+  padding: 4px 7px;
+  color: var(--manager-muted, #63758a);
+}
+.channex-rate-pricing .channex-channel-note {
+  margin: 8px 0 14px;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--manager-muted, #63758a);
+}
+.channex-rate-pricing-table {
+  max-height: min(42dvh, 420px);
+  border: 1px solid var(--manager-line, #dce5ed);
+  border-radius: 10px;
+  scrollbar-gutter: stable;
+}
+.channex-rate-pricing .channex-pricing-values {
+  width: 100%;
+  min-width: 780px;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.channex-pricing-values col:nth-child(1) {
+  width: 15%;
+}
+.channex-pricing-values col:nth-child(2) {
+  width: 20%;
+}
+.channex-pricing-values col:nth-child(3) {
+  width: 24%;
+}
+.channex-pricing-values col:nth-child(4) {
+  width: 24%;
+}
+.channex-pricing-values col:nth-child(5) {
+  width: 17%;
+}
+.channex-rate-pricing .channex-pricing-values :is(th, td) {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--manager-line, #dce5ed);
+  vertical-align: middle;
+  line-height: 1.6;
+}
+.channex-rate-pricing .channex-pricing-values th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--manager-soft, #f3f7fa);
+  color: var(--manager-muted, #63758a);
+  font-size: 11px;
+  font-weight: 600;
+}
+.channex-rate-pricing .channex-pricing-values :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  background: var(--manager-surface, #fff);
+  z-index: 1;
+}
+.channex-rate-pricing .channex-pricing-values th:first-child {
+  z-index: 3;
+  background: var(--manager-soft, #f3f7fa);
+}
+.channex-rate-pricing .channex-pricing-values td {
+  white-space: nowrap;
+}
+.channex-rate-pricing .channex-pricing-values td:nth-child(2),
+.channex-rate-pricing .channex-pricing-values td:nth-child(3),
+.channex-rate-pricing .channex-pricing-values td:nth-child(4),
+.channex-rate-pricing .channex-pricing-values th:nth-child(2),
+.channex-rate-pricing .channex-pricing-values th:nth-child(3),
+.channex-rate-pricing .channex-pricing-values th:nth-child(4) {
+  text-align: right;
+}
+.channex-rate-pricing .channex-pricing-values td:nth-child(4) {
+  font-weight: 600;
+  color: var(--manager-accent, #086ab4);
+}
+.channex-rate-pricing .channex-pricing-values tbody tr:hover {
+  background: var(--manager-soft, #f6f9fc);
+}
+.channex-rate-pricing .channex-pricing-values tbody tr:last-child td {
+  border-bottom: 0;
+}
+.channex-rate-pricing .channex-pricing-values input {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 10px;
+  text-align: right;
+  font-size: 12px;
+}
+.channex-pricing-status {
+  display: inline-flex;
+  padding: 4px 8px;
+  border: 1px solid #d7e9df;
+  border-radius: 6px;
+  background: #eff8f2;
+  color: #267249;
+  font-size: 10px;
+}
+.channex-pricing-status.is-stopped {
+  background: #fff3ef;
+  border-color: #f1d5cd;
+  color: #aa4c35;
+}
+.channex-rate-pricing .channex-editor-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 14px -16px 0;
+  padding: 10px 16px;
+  gap: 8px;
+}
+.channex-rate-pricing .channex-editor-actions > .manager-button {
+  flex: 0 1 auto;
+  min-height: 40px;
+}
+.channex-rate-pricing .channex-pricing-reload {
+  margin-right: auto;
+}
+@media (max-width: 600px) {
+  .channex-rate-pricing .channex-editor-heading {
+    padding: 16px;
+  }
+  .channex-rate-pricing > form {
+    padding: 16px 16px 0;
+  }
+  .channex-rate-pricing .channex-editor-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .channex-rate-pricing .channex-editor-actions {
+    margin-inline: -16px;
+    padding: 12px 16px;
+  }
+  .channex-rate-pricing .channex-editor-actions > .manager-button {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+  .channex-rate-pricing .channex-editor-actions > .manager-button-primary {
+    flex-basis: 100%;
+  }
+  .channex-pricing-summary strong {
+    flex-basis: 100%;
+  }
+}
