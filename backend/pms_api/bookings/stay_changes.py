@@ -62,7 +62,7 @@ def change_preview(row, data):
     ensure_open_day(row.tenant_id, min(today, row.check_out))
     try:
         effective = date.fromisoformat(data.get("effectiveDate", ""))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         raise ApiError(422, "invalid_dates", "Chọn ngày thay đổi hợp lệ.") from None
     _, end = stay_dates(row.check_in, data.get("checkOut"))
     if effective != today or end < today or effective < row.check_in:

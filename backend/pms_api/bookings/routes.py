@@ -57,7 +57,7 @@ def money_value(value, *, allow_zero=False, limit=MONEY_LIMIT):
         raise ApiError(422, "invalid_amount", "Số tiền không hợp lệ.")
     try:
         amount = Decimal(str(value))
-    except (InvalidOperation, ValueError, TypeError):
+    except InvalidOperation, ValueError, TypeError:
         raise ApiError(422, "invalid_amount", "Số tiền không hợp lệ.") from None
     if (
         not amount.is_finite()
@@ -73,7 +73,7 @@ def money_value(value, *, allow_zero=False, limit=MONEY_LIMIT):
 def stay_dates(start, end):
     try:
         start, end = date.fromisoformat(str(start)), date.fromisoformat(str(end))
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         raise ApiError(422, "invalid_dates", "Ngày nhận/trả phòng không hợp lệ.") from None
     if not 1 <= (end - start).days <= 366:
         raise ApiError(422, "invalid_dates", "Lưu trú phải từ 1 đến 366 đêm.")
@@ -1115,7 +1115,7 @@ def begin_write(
         fingerprint = digest({**identity, "method": request.method})
         # Pending money intents from earlier deployments use the original digest.
         legacy_fingerprint = digest(identity) if legacy_money else None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         raise ApiError(422, "invalid_amount", "Nội dung có giá trị số không hợp lệ.") from None
     # Keep the shared money namespace while older deployments may still retry.
     db.session.execute(

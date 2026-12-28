@@ -82,7 +82,7 @@ def revision_identity(entity, property_id):
         inserted = (
             inserted.replace(tzinfo=UTC) if inserted.tzinfo is None else inserted.astimezone(UTC)
         )
-    except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+    except KeyError, ValueError, TypeError, AttributeError, OverflowError:
         invalid("invalid_booking_revision")
     return {
         "id": identifier(entity.get("id")),

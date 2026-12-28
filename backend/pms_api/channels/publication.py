@@ -112,7 +112,7 @@ def stage_ari(client, availability, restrictions):
                     )
                 )
             )
-        except (InvalidOperation, ValueError, TypeError):
+        except InvalidOperation, ValueError, TypeError:
             verified = False
         if not verified:
             raise ProviderError("channel_rate_unverified", retryable=True)

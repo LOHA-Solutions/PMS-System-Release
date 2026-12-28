@@ -85,7 +85,7 @@ def receive_incident(tenant_id, data):
             if stamp.tzinfo is None:
                 raise ValueError
             details["timestamp"] = stamp.astimezone(UTC).isoformat()
-        except (ValueError, TypeError, OverflowError):
+        except ValueError, TypeError, OverflowError:
             raise ApiError(
                 422, "invalid_channel_webhook", "Thời điểm sự kiện không hợp lệ."
             ) from None

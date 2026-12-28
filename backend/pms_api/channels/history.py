@@ -38,14 +38,14 @@ def filter_date(value):
         if parsed.isoformat() != value or parsed == date.max:
             raise ValueError
         return parsed
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         raise invalid_filter() from None
 
 
 def date_boundary(day, zone):
     try:
         return datetime.combine(day, time.min, zone).astimezone(UTC)
-    except (ValueError, OverflowError):
+    except ValueError, OverflowError:
         raise invalid_filter() from None
 
 
@@ -130,7 +130,7 @@ def cursor_state(tenant_id, size, filters, timezone, token):
             if timestamp.utcoffset() is None or timestamp > snapshot:
                 raise ValueError
         return signer, state
-    except (BadData, ValueError, TypeError, KeyError, OverflowError):
+    except BadData, ValueError, TypeError, KeyError, OverflowError:
         raise ApiError(
             422, "invalid_cursor", "Trang lịch sử không hợp lệ hoặc đã hết hạn. Tải lại lịch sử."
         ) from None

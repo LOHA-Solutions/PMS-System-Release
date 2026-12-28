@@ -209,7 +209,7 @@ def property_values(entity):
     if values["timezone"]:
         try:
             ZoneInfo(values["timezone"])
-        except (ZoneInfoNotFoundError, ValueError):
+        except ZoneInfoNotFoundError, ValueError:
             raise ProviderError("provider_invalid_response") from None
     return values
 
@@ -402,7 +402,7 @@ def property_input():
         if source == "timezone":
             try:
                 ZoneInfo(value)
-            except (ZoneInfoNotFoundError, ValueError):
+            except ZoneInfoNotFoundError, ValueError:
                 raise ApiError(422, "invalid_channex_timezone", "Múi giờ không hợp lệ.") from None
         if source == "phone":
             value = phone_value(value)

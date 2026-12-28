@@ -38,7 +38,7 @@ def remote_id(value):
         if not isinstance(value, str) or len(value) != 36:
             raise ValueError
         return str(UUID(value))
-    except (ValueError, TypeError, AttributeError):
+    except ValueError, TypeError, AttributeError:
         raise ProviderError("invalid_remote_id") from None
 
 
@@ -140,7 +140,7 @@ class ChannexClient:
             else:
                 failure_type = "transport"
             raise ProviderError("provider_unavailable", True, failure_type=failure_type) from None
-        except (ValueError, UnicodeDecodeError, RecursionError):
+        except ValueError, UnicodeDecodeError, RecursionError:
             raise ProviderError("provider_invalid_response") from None
 
     def feed(self, property_id, page=1):
@@ -242,7 +242,7 @@ class ChannexClient:
                     and isinstance(related, dict)
                     and related.get("id") == property_id
                 )
-            except (KeyError, TypeError, AttributeError):
+            except KeyError, TypeError, AttributeError:
                 raise ProviderError("provider_invalid_response") from None
 
         found, seen, expected_total = [], set(), None
